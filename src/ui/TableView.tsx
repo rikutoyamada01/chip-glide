@@ -24,6 +24,8 @@ interface TableViewProps {
 
 type GestureMode = 'none' | 'cancel' | 'base' | 'raise' | 'allin' | 'fold';
 
+const TRACK_HEIGHT_PX = 200;
+
 function getSeatPos(idx: number, total: number): { left: string; top: string; x3d: number; z3d: number } {
   if (total === 1) return { left: '50%', top: '13%', x3d: 0, z3d: -1.4 };
   if (total === 2) {
@@ -65,13 +67,15 @@ export function TableView({
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const table3dRef = useRef<PokerTable3D | null>(null);
 
-  // Online-poker-style Raise Panel + Direct Chip Gesture State
+  // Raise Panel + Long-Press Shift-Lever Glide State
   const [raisePanelOpen, setRaisePanelOpen] = useState(false);
   const [gestureActive, setGestureActive] = useState(false);
+  const [gestureOrigin, setGestureOrigin] = useState<{ x: number; y: number } | null>(null);
   const [gestureMode, setGestureMode] = useState<GestureMode>('none');
   const [selectedAddAmount, setSelectedAddAmount] = useState(0);
+  const [customInputText, setCustomInputText] = useState('');
   const [snappedLabel, setSnappedLabel] = useState<string | null>(null);
-  const [allInChargePct, setAllInChargePct] = useState(0); // 0..100 for dramatic 0.6s "tame"
+  const [allInChargePct, setAllInChargePct] = useState(0);
 
   const [boardOpen, setBoardOpen] = useState(false);
   const [allInBanner, setAllInBanner] = useState<string | null>(null);
@@ -115,7 +119,6 @@ export function TableView({
   const totalPot = getTotalPot(state);
   const betStep = Math.max(1, state.settings.bigBlind);
 
-  // Exact preset amounts (amount added from player's stack)
   const potRaiseAdd = Math.min(maxAdd, Math.max(minRaiseAdd, callAmount + totalPot + callAmount));
   const halfPotAdd = Math.min(
     maxAdd,
@@ -131,9 +134,8 @@ export function TableView({
   };
 
   /**
-   * Non-linear online-poker slider curve (pow 0.45) with exact inverse:
-   * Gives generous thumb precision around 1/2 POT and POT even with deep stacks,
-   * while keeping marker positions 100% exact to the chip amount.
+   * Non-linear online-poker slider curve (pow 0.45) with exact inverse.
+   * Gentle magnetic snap (+-2.2%) so 1/2 Pot & Pot are easy to catch while every other number stays selectable.
    */
   const SLIDER_CURVE = 0.45;
 
@@ -146,25 +148,22 @@ export function TableView({
   const snapTargets = useMemo(() => {
     const list: { label: string; amount: number; pos: number }[] = [];
     if (halfPotAdd > minRaiseAdd && halfPotAdd < maxAdd) {
-      list.push({ label: '1/2 POT', amount: halfPotAdd, pos: amountToPos(halfPotAdd) });
+      list.push({ label: '1/2 Pot', amount: halfPotAdd, pos: amountToPos(halfPotAdd) });
     }
     if (potRaiseAdd > minRaiseAdd && potRaiseAdd < maxAdd && potRaiseAdd !== halfPotAdd) {
-      list.push({ label: 'POT', amount: potRaiseAdd, pos: amountToPos(potRaiseAdd) });
+      list.push({ label: 'Pot', amount: potRaiseAdd, pos: amountToPos(potRaiseAdd) });
     }
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [halfPotAdd, potRaiseAdd, minRaiseAdd, maxAdd]);
 
-  /**
-   * Converts slider position 0..1 to amount with magnetic snapping (+-4.5%) to 1/2 POT, POT, and ALL-IN.
-   */
   const posToAmountWithSnap = (pos: number): { amount: number; snap: string | null } => {
     const clamped = Math.max(0, Math.min(1, pos));
     if (clamped >= 0.96) {
       return { amount: maxAdd, snap: 'ALL-IN' };
     }
     for (const target of snapTargets) {
-      if (Math.abs(clamped - target.pos) <= 0.045) {
+      if (Math.abs(clamped - target.pos) <= 0.022) {
         return { amount: target.amount, snap: target.label };
       }
     }
@@ -236,7 +235,6 @@ export function TableView({
     return () => window.clearTimeout(timer);
   }, [state.lastAllInEvent?.timestamp]);
 
-  // Reset UI on turn/street change
   useEffect(() => {
     closeAllPreviews();
     if (state.street === 'idle') {
@@ -262,9 +260,6 @@ export function TableView({
     table3dRef.current?.setAllInChargeTension(false);
   };
 
-  /**
-   * Starts dramatic 0.6s ALL-IN "tame" charge (riser audio + camera zoom + progress gauge)
-   */
   const startAllInCharge = () => {
     if (chargeStartRef.current !== null) return;
     chargeStartRef.current = performance.now();
@@ -288,15 +283,17 @@ export function TableView({
     stopAllInCharge();
     setRaisePanelOpen(false);
     setGestureActive(false);
+    setGestureOrigin(null);
     setGestureMode('none');
     setSelectedAddAmount(0);
+    setCustomInputText('');
     setSnappedLabel(null);
     lastSnapRef.current = null;
     table3dRef.current?.clearStaging();
     onHoverStaging(0);
   };
 
-  const applySelectedAmount = (amt: number, snap: string | null) => {
+  const applySelectedAmount = (amt: number, snap: string | null, syncText = true) => {
     const clamped = Math.min(maxAdd, Math.max(minRaiseAdd, amt));
     const isAllIn = clamped >= maxAdd;
 
@@ -308,6 +305,7 @@ export function TableView({
     lastSnapRef.current = snap;
     setSnappedLabel(snap);
     setSelectedAddAmount(clamped);
+    if (syncText) setCustomInputText(String(clamped));
     setGestureMode(isAllIn ? 'allin' : 'raise');
     table3dRef.current?.setLiveGlidePreview(clamped, amountToPos(clamped));
     onHoverStaging(clamped);
@@ -319,14 +317,25 @@ export function TableView({
     }
   };
 
+  const handleCustomNumberChange = (raw: string) => {
+    setCustomInputText(raw);
+    const digits = raw.replace(/[^0-9]/g, '');
+    if (!digits) return;
+    const parsed = parseInt(digits, 10);
+    if (Number.isNaN(parsed)) return;
+    const clamped = Math.min(maxAdd, Math.max(minRaiseAdd, parsed));
+    applySelectedAmount(clamped, clamped >= maxAdd ? 'ALL-IN' : null, false);
+  };
+
   const openRaisePanel = (initialAmt?: number) => {
     if (!isMyTurn) return;
     sound.unlock();
     const amt = initialAmt ?? minRaiseAdd;
     setRaisePanelOpen(true);
     setGestureActive(false);
+    setGestureOrigin(null);
     const snap =
-      amt >= maxAdd ? 'ALL-IN' : amt === potRaiseAdd ? 'POT' : amt === halfPotAdd ? '1/2 POT' : null;
+      amt >= maxAdd ? 'ALL-IN' : amt === potRaiseAdd ? 'Pot' : amt === halfPotAdd ? '1/2 Pot' : null;
     applySelectedAmount(amt, snap);
   };
 
@@ -390,7 +399,6 @@ export function TableView({
     );
   };
 
-  // Horizontal Online-Poker Slider Pointer Handling (exact 1-to-1 + magnetic snap)
   const updateHorizontalSlider = (clientX: number) => {
     if (!sliderTrackRef.current) return;
     const rect = sliderTrackRef.current.getBoundingClientRect();
@@ -399,20 +407,35 @@ export function TableView({
     applySelectedAmount(amount, snap);
   };
 
-  // Direct 3D Chip-Pile Gesture (Double-tap: CHECK/CALL, Hold+Slide Up: Raise/ALL-IN, Side: FOLD)
+  /**
+   * Computes a clamped screen origin for the sketch-based Shift-Lever Glide UI
+   * so Left (Fold), Bottom (Cancel), Top (ALL IN), and Right labels never clip offscreen.
+   */
+  const computeSafeOrigin = (x: number, y: number): { x: number; y: number } => {
+    const w = window.innerWidth || 390;
+    const h = window.innerHeight || 844;
+    return {
+      x: Math.max(104, Math.min(w - 135, x)),
+      y: Math.max(TRACK_HEIGHT_PX + 115, Math.min(h - 115, y)),
+    };
+  };
+
+  // Direct 3D Chip-Pile Pointer Interaction (Sketch-faithful Shift-Lever UI!)
   const handleChipPadPointerDown = (e: React.PointerEvent) => {
     if (!isMyTurn) return;
     sound.unlock();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    pointerStartRef.current = { x: e.clientX, y: e.clientY };
+    const startPos = { x: e.clientX, y: e.clientY };
+    pointerStartRef.current = startPos;
 
     holdTimerRef.current = window.setTimeout(() => {
       setRaisePanelOpen(false);
       setGestureActive(true);
+      setGestureOrigin(computeSafeOrigin(startPos.x, startPos.y));
       setGestureMode('base');
       setSelectedAddAmount(callAmount);
       sound.playChipClick(0.8);
-    }, 200);
+    }, 180);
   };
 
   const handleChipPadPointerMove = (e: React.PointerEvent) => {
@@ -428,11 +451,12 @@ export function TableView({
       }
       setRaisePanelOpen(false);
       setGestureActive(true);
+      setGestureOrigin(computeSafeOrigin(pointerStartRef.current.x, pointerStartRef.current.y));
     }
     if (!gestureActive && dist <= 14) return;
 
-    // Side slide -> FOLD
-    if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+    // 1. Left branch -> FOLD (matches sketch!)
+    if (dx < -38 && Math.abs(dy) < 55) {
       stopAllInCharge();
       if (gestureMode !== 'fold') sound.playSnapTick();
       setGestureMode('fold');
@@ -442,9 +466,10 @@ export function TableView({
       return;
     }
 
-    // Pulled below start -> CANCEL
-    if (dy > 32) {
+    // 2. Bottom branch -> CANCEL (matches sketch!)
+    if (dy > 34 && Math.abs(dx) < 60) {
       stopAllInCharge();
+      if (gestureMode !== 'cancel') sound.playChipClick(0.4);
       setGestureMode('cancel');
       setSelectedAddAmount(0);
       setSnappedLabel(null);
@@ -452,9 +477,9 @@ export function TableView({
       return;
     }
 
-    // Upward slide: 0..220px maps cleanly to base -> [minRaiseAdd..maxAdd] with exact snapping
+    // 3. Center hub -> CALL / CHECK
     const rawUp = -dy;
-    if (rawUp < 22) {
+    if (rawUp < 24) {
       stopAllInCharge();
       setGestureMode('base');
       setSelectedAddAmount(callAmount);
@@ -463,7 +488,8 @@ export function TableView({
       return;
     }
 
-    const pos = Math.max(0, Math.min(1, (rawUp - 22) / 210));
+    // 4. Vertical Raise Track (24px..24+TRACK_HEIGHT_PX) -> 0..1 exact mapping to [minRaiseAdd..maxAdd]
+    const pos = Math.max(0, Math.min(1, (rawUp - 24) / TRACK_HEIGHT_PX));
     const { amount, snap } = posToAmountWithSnap(pos);
     applySelectedAmount(amount, snap);
   };
@@ -493,7 +519,7 @@ export function TableView({
       return;
     }
 
-    // Crisp double-tap on the chip pile -> CHECK or CALL
+    // Double-tap on the chip pile -> CHECK or CALL
     const now = Date.now();
     if (now - lastTapTimeRef.current < 360) {
       lastTapTimeRef.current = 0;
@@ -591,7 +617,7 @@ export function TableView({
         </div>
       )}
 
-      {/* Opponent Seat Plates + In-Play Bet Tags */}
+      {/* Opponent Seat Plates + Clear In-Play Bet Tags */}
       <div className="seats-layer">
         {opponents.map((opp, idx) => {
           const pos = getSeatPos(idx, opponents.length);
@@ -628,7 +654,7 @@ export function TableView({
         })}
       </div>
 
-      {/* Prominent Center POT Display (hidden temporarily while Finger-Safe Readout occupies center) */}
+      {/* Prominent Center POT Display */}
       {!previewVisible && (
         <button
           className="center-pot-board"
@@ -650,24 +676,24 @@ export function TableView({
         </button>
       )}
 
-      {/* FINGER-SAFE CENTER READOUT: Always high above the user's thumb so fingers NEVER block it! */}
+      {/* Compact Top Readout Banner (Finger-Safe, sits cleanly near top during Slide or Raise Panel) */}
       {previewVisible && (
         <div
-          className={`finger-safe-readout ${gestureMode}`}
+          className={`top-action-readout ${gestureMode}`}
           data-testid="finger-safe-readout"
         >
           <div className="fs-top-meta tabular">
             <span className="fs-mode-tag-inline">
               {gestureMode === 'fold'
-                ? 'FOLD（降りる）'
+                ? 'フォールド'
                 : gestureMode === 'cancel'
                   ? 'キャンセル'
                   : gestureMode === 'base'
                     ? callAmount > 0
-                      ? 'CALL'
-                      : 'CHECK'
+                      ? 'コール'
+                      : 'チェック'
                     : gestureMode === 'allin'
-                      ? 'ALL-IN'
+                      ? 'ALL IN'
                       : callAmount > 0
                         ? '追加レイズ'
                         : 'ベット額'}
@@ -678,26 +704,15 @@ export function TableView({
           </div>
 
           {gestureMode === 'fold' && (
-            <>
-              <div className="fs-title danger">←→ 離すと FOLD 確定</div>
-              <div className="fs-sub">中央に戻すとキャンセルできます</div>
-            </>
+            <div className="fs-title danger">フォールド（離すと降りる）</div>
           )}
           {gestureMode === 'cancel' && (
-            <>
-              <div className="fs-title">↓ 離すとキャンセル</div>
-              <div className="fs-sub">上へスライドするとレイズ額を選べます</div>
-            </>
+            <div className="fs-title">キャンセル（離すと戻る）</div>
           )}
           {gestureMode === 'base' && (
-            <>
-              <div className="fs-big-amount tabular">
-                {callAmount > 0 ? `CALL ${formatChips(callAmount)}` : 'CHECK'}
-              </div>
-              <div className="fs-sub">
-                このまま離すと確定 ／ 上へスライドでレイズ
-              </div>
-            </>
+            <div className="fs-big-amount tabular">
+              {callAmount > 0 ? `コール ${formatChips(callAmount)}` : 'チェック'}
+            </div>
           )}
           {gestureMode === 'raise' && (
             <>
@@ -707,7 +722,7 @@ export function TableView({
                     ? `+${formatChips(raiseExtra)}`
                     : formatChips(selectedAddAmount)}
                 </div>
-                {snappedLabel && <span className="fs-snap-badge">{snappedLabel} 吸着</span>}
+                {snappedLabel && <span className="fs-snap-badge">{snappedLabel}</span>}
               </div>
               <div className="fs-breakdown tabular">
                 {callAmount > 0 ? (
@@ -727,9 +742,9 @@ export function TableView({
           {gestureMode === 'allin' && (
             <>
               <div className="fs-amount-line">
-                <div className="fs-big-amount danger tabular">{formatChips(maxAdd)}</div>
+                <div className="fs-big-amount danger tabular">ALL IN {formatChips(maxAdd)}</div>
                 <span className="fs-snap-badge danger">
-                  {allInChargePct >= 100 ? 'CHARGE MAX!' : 'CHARGING...'}
+                  {allInChargePct >= 100 ? 'MAX!' : 'CHARGE...'}
                 </span>
               </div>
               <div className="allin-charge-bar">
@@ -740,62 +755,83 @@ export function TableView({
               </div>
             </>
           )}
-
-          {/* Finger-safe live visual gauge with exact 1/2 POT / POT / ALL-IN ticks (visible during slide too!) */}
-          {(gestureMode === 'base' || gestureMode === 'raise' || gestureMode === 'allin') && (
-            <div className="fs-gauge-wrap">
-              <div className="fs-gauge-track">
-                <div
-                  className={`fs-gauge-fill ${gestureMode === 'allin' ? 'danger' : ''}`}
-                  style={{
-                    width: `${
-                      gestureMode === 'base' ? 0 : Math.round(sliderPosPct)
-                    }%`,
-                  }}
-                />
-                {snapTargets.map((m) => (
-                  <div
-                    key={m.label}
-                    className={`fs-gauge-tick ${snappedLabel === m.label ? 'snapped' : ''}`}
-                    style={{ left: `${m.pos * 100}%` }}
-                  >
-                    <span className="fs-tick-bar" />
-                    <span className="fs-tick-text">
-                      {m.label === '1/2 POT' ? '1/2' : 'POT'}
-                    </span>
-                  </div>
-                ))}
-                <div
-                  className={`fs-gauge-thumb ${gestureMode === 'allin' ? 'danger' : ''}`}
-                  style={{
-                    left: `${
-                      gestureMode === 'base' ? 0 : Math.round(sliderPosPct)
-                    }%`,
-                  }}
-                />
-              </div>
-              <div className="fs-gauge-ends tabular">
-                <span>{callAmount > 0 ? `CALL ${formatChips(callAmount)}` : `MIN ${formatChips(minRaiseAdd)}`}</span>
-                <span>ALL-IN {formatChips(maxAdd)}</span>
-              </div>
-            </div>
-          )}
-
-          {/* Explicit Direction Guide during hold-slide so Cancel & Fold are 100% obvious */}
-          {gestureActive && (
-            <div className="fs-compass">
-              <span className={gestureMode === 'fold' ? 'active-danger' : ''}>←→ 横: FOLD</span>
-              <span className={gestureMode === 'cancel' ? 'active-cancel' : ''}>↓ 下: キャンセル</span>
-              <span className={gestureMode === 'raise' || gestureMode === 'allin' ? 'active-gold' : ''}>
-                ↑ 上: レイズ/ALL-IN
-              </span>
-            </div>
-          )}
         </div>
       )}
 
-      {/* Player's Own Stack + Current Street Bet centered right above their 3D chip pile */}
-      {state.street !== 'idle' && !raisePanelOpen && (
+      {/* SKETCH-FAITHFUL LONG-PRESS SHIFT-LEVER GLIDE UI!
+          Origin = コール / チェック, Left = フォールド, Bottom = キャンセル,
+          Up = Vertical track with 1/2 Pot & Pot lines -> Top Cap = ALL IN */}
+      {isMyTurn && gestureActive && gestureOrigin && (
+        <div
+          className="lever-root"
+          style={{ left: gestureOrigin.x, top: gestureOrigin.y }}
+          data-testid="shift-lever-ui"
+        >
+          {/* Top ALL IN Dome Cap */}
+          <div
+            className={`lever-allin-cap ${gestureMode === 'allin' ? 'active' : ''}`}
+            style={{ bottom: TRACK_HEIGHT_PX + 24 }}
+          >
+            <span>ALL IN</span>
+          </div>
+
+          {/* Vertical Raise Track rising straight up from the Center Hub */}
+          <div className="lever-vtrack" style={{ height: TRACK_HEIGHT_PX }}>
+            <div
+              className={`lever-vfill ${gestureMode === 'allin' ? 'danger' : ''}`}
+              style={{
+                height: `${
+                  gestureMode === 'raise' || gestureMode === 'allin'
+                    ? Math.round(sliderPosPct)
+                    : 0
+                }%`,
+              }}
+            />
+
+            {/* Exact 1/2 Pot & Pot horizontal lines with right-side labels (matching sketch!) */}
+            {snapTargets.map((m) => (
+              <div
+                key={m.label}
+                className={`lever-tick ${snappedLabel === m.label ? 'snapped' : ''}`}
+                style={{ bottom: `${m.pos * 100}%` }}
+              >
+                <span className="lever-tick-line" />
+                <span className="lever-tick-label tabular">
+                  ← {m.label} {formatChips(m.amount)}
+                </span>
+              </div>
+            ))}
+
+            {/* Live sliding indicator bar */}
+            {(gestureMode === 'raise' || gestureMode === 'allin') && (
+              <div
+                className={`lever-thumb ${gestureMode === 'allin' ? 'danger' : ''}`}
+                style={{ bottom: `${Math.round(sliderPosPct)}%` }}
+              />
+            )}
+          </div>
+
+          {/* Left Branch -> フォールド */}
+          <div className="lever-left-arm" />
+          <div className={`lever-node-fold ${gestureMode === 'fold' ? 'active' : ''}`}>
+            フォールド
+          </div>
+
+          {/* Bottom Branch -> キャンセル */}
+          <div className="lever-bottom-arm" />
+          <div className={`lever-node-cancel ${gestureMode === 'cancel' ? 'active' : ''}`}>
+            キャンセル
+          </div>
+
+          {/* Center Origin Hub -> コール / チェック */}
+          <div className={`lever-hub ${gestureMode === 'base' ? 'active' : ''}`}>
+            {callAmount > 0 ? 'コール' : 'チェック'}
+          </div>
+        </div>
+      )}
+
+      {/* Player's Own Stack + Street Bet centered right above their 3D chip pile */}
+      {state.street !== 'idle' && !raisePanelOpen && !gestureActive && (
         <div className="my-center-stack-hud tabular" data-testid="my-center-stack">
           <span className="my-center-stack-val">
             持ちチップ <strong>{formatChips(remainingPreviewStack)}</strong>
@@ -821,7 +857,7 @@ export function TableView({
         </div>
       )}
 
-      {/* Direct Chip-Pile Touch Pad (active when Raise Panel is closed) */}
+      {/* Direct 3D Chip-Pile Touch Pad */}
       {isMyTurn && !raisePanelOpen && (
         <div
           className="chip-glide-pad"
@@ -833,37 +869,37 @@ export function TableView({
         >
           {showGestureHint && !gestureActive && (
             <div className="glide-micro-hint">
-              2回タップ: {callAmount > 0 ? `CALL ${formatChips(callAmount)}` : 'CHECK'} ／ 長押し上スライド: レイズ・ALL-IN ／ 横: FOLD
+              長押しでスライド操作（上: レイズ・ALL IN ／ 左: フォールド ／ 下: キャンセル）
             </div>
           )}
         </div>
       )}
 
-      {/* ONLINE-POKER-STYLE BOTTOM RAISE PANEL (Thumb-friendly controls, readout safely above!) */}
+      {/* BOTTOM RAISE PANEL: Shortcuts + Direct Numeric Input beside them + Precision Slider */}
       {isMyTurn && raisePanelOpen && (
         <div className="poker-raise-panel" data-testid="poker-raise-panel">
-          {/* Row 1: Concrete Preset Buttons */}
-          <div className="preset-btn-row">
+          {/* Row 1: Shortcuts (MIN / 1/2 / POT / ALL-IN) + Direct Number Input beside them */}
+          <div className="preset-with-input-row">
             <button
               className={selectedAddAmount === minRaiseAdd ? 'active' : ''}
               onClick={() => applySelectedAmount(minRaiseAdd, null)}
               data-testid="preset-min"
             >
-              MIN ({formatChips(minRaiseAdd)})
+              MIN
             </button>
             <button
-              className={snappedLabel === '1/2 POT' ? 'active' : ''}
-              onClick={() => applySelectedAmount(halfPotAdd, '1/2 POT')}
+              className={snappedLabel === '1/2 Pot' ? 'active' : ''}
+              onClick={() => applySelectedAmount(halfPotAdd, '1/2 Pot')}
               data-testid="preset-half"
             >
-              1/2 ({formatChips(halfPotAdd)})
+              1/2
             </button>
             <button
-              className={snappedLabel === 'POT' ? 'active' : ''}
-              onClick={() => applySelectedAmount(potRaiseAdd, 'POT')}
+              className={snappedLabel === 'Pot' ? 'active' : ''}
+              onClick={() => applySelectedAmount(potRaiseAdd, 'Pot')}
               data-testid="preset-pot"
             >
-              POT ({formatChips(potRaiseAdd)})
+              POT
             </button>
             <button
               className={`preset-allin ${gestureMode === 'allin' ? 'active' : ''}`}
@@ -872,9 +908,20 @@ export function TableView({
             >
               ALL-IN
             </button>
+            <input
+              type="number"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              className="direct-amount-input tabular"
+              value={customInputText}
+              onChange={(e) => handleCustomNumberChange(e.target.value)}
+              aria-label="ベット額を直接入力"
+              placeholder={String(minRaiseAdd)}
+              data-testid="input-raise-amount"
+            />
           </div>
 
-          {/* Row 2: [-] + Precision Magnetic Horizontal Slider + [+] */}
+          {/* Row 2: [-] + Precision Horizontal Slider + [+] */}
           <div className="slider-control-row">
             <button
               className="step-btn"
@@ -904,7 +951,7 @@ export function TableView({
                   style={{ left: `${m.pos * 100}%` }}
                 >
                   <span className="h-tick-line" />
-                  <span className="h-tick-label">{m.label === '1/2 POT' ? '1/2' : 'POT'}</span>
+                  <span className="h-tick-label">{m.label === '1/2 Pot' ? '1/2' : 'POT'}</span>
                 </div>
               ))}
               <div className="h-slider-thumb" style={{ left: `${sliderPosPct}%` }} />
@@ -939,7 +986,7 @@ export function TableView({
         </div>
       )}
 
-      {/* Standard 3-Action Bottom Bar (hidden while Raise Panel is expanded) */}
+      {/* Standard Bottom Action Bar */}
       {!raisePanelOpen && (
         <footer className={`bottom-assist-bar ${isMyTurn ? 'my-turn' : ''}`}>
           <div className="me-compact-stats">

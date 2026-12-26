@@ -1841,3 +1841,289 @@ body,
   padding-left: 8px;
   border-left: 1px solid var(--border-hairline);
 }
+
+/* ==================== SKETCH-FAITHFUL SHIFT-LEVER GLIDE UI & DIRECT INPUT ==================== */
+.top-action-readout {
+  position: absolute;
+  top: calc(44px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(336px, 90vw);
+  z-index: 32;
+  background: var(--surface-0);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.top-action-readout.raise {
+  border-color: var(--accent-gold);
+}
+
+.top-action-readout.allin,
+.top-action-readout.fold {
+  border-color: var(--accent-danger);
+}
+
+/* Shift-Lever Root anchored at the exact long-press point */
+.lever-root {
+  position: fixed;
+  z-index: 34;
+  pointer-events: none;
+}
+
+/* Center Origin Hub: コール / チェック */
+.lever-hub {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  width: 54px;
+  height: 54px;
+  border-radius: 6px;
+  background: var(--surface-0);
+  border: 2px solid var(--border-hairline);
+  color: var(--ink-primary);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 900;
+  z-index: 4;
+}
+
+.lever-hub.active {
+  border-color: var(--border-active);
+  background: #143325;
+  color: #dcfce7;
+}
+
+/* Vertical Raise Track rising up from Center Hub */
+.lever-vtrack {
+  position: absolute;
+  left: 0;
+  bottom: 24px;
+  transform: translateX(-50%);
+  width: 34px;
+  background: var(--surface-0);
+  border: 1.5px solid var(--border-hairline);
+  border-bottom: none;
+  z-index: 2;
+}
+
+.lever-vfill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--accent-gold);
+  opacity: 0.35;
+}
+
+.lever-vfill.danger {
+  background: var(--accent-danger);
+  opacity: 0.55;
+}
+
+.lever-tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+}
+
+.lever-tick-line {
+  width: 100%;
+  height: 1.5px;
+  background: var(--ink-muted);
+}
+
+.lever-tick.snapped .lever-tick-line {
+  background: var(--accent-gold);
+  height: 2.5px;
+}
+
+.lever-tick-label {
+  position: absolute;
+  left: 38px;
+  background: var(--surface-0);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-primary);
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.lever-tick.snapped .lever-tick-label {
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
+}
+
+.lever-thumb {
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  height: 8px;
+  transform: translateY(50%);
+  background: var(--accent-gold);
+  border: 1px solid var(--ink-primary);
+  border-radius: 2px;
+  z-index: 5;
+}
+
+.lever-thumb.danger {
+  background: var(--accent-danger);
+}
+
+/* Wide ALL IN Cap sitting atop the vertical track (matching sketch!) */
+.lever-allin-cap {
+  position: absolute;
+  left: 0;
+  transform: translateX(-50%);
+  width: 98px;
+  height: 38px;
+  border-radius: 6px;
+  background: var(--surface-0);
+  border: 2px solid var(--accent-danger);
+  color: #f3958f;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  z-index: 3;
+}
+
+.lever-allin-cap.active {
+  background: var(--accent-danger);
+  border-color: var(--ink-primary);
+  color: #fff;
+  transform: translateX(-50%) scale(1.08);
+}
+
+/* Left Branch -> フォールド */
+.lever-left-arm {
+  position: absolute;
+  right: 26px;
+  top: -7px;
+  width: 24px;
+  height: 14px;
+  background: var(--surface-0);
+  border-top: 1.5px solid var(--border-hairline);
+  border-bottom: 1.5px solid var(--border-hairline);
+  z-index: 1;
+}
+
+.lever-node-fold {
+  position: absolute;
+  right: 48px;
+  top: 0;
+  transform: translateY(-50%);
+  width: 62px;
+  height: 44px;
+  border-radius: 6px;
+  background: var(--surface-0);
+  border: 1.5px solid var(--border-hairline);
+  color: var(--ink-muted);
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 800;
+  z-index: 3;
+}
+
+.lever-node-fold.active {
+  background: var(--accent-danger);
+  border-color: var(--ink-primary);
+  color: #fff;
+}
+
+/* Bottom Branch -> キャンセル */
+.lever-bottom-arm {
+  position: absolute;
+  left: -7px;
+  top: 26px;
+  width: 14px;
+  height: 22px;
+  background: var(--surface-0);
+  border-left: 1.5px solid var(--border-hairline);
+  border-right: 1.5px solid var(--border-hairline);
+  z-index: 1;
+}
+
+.lever-node-cancel {
+  position: absolute;
+  left: 0;
+  top: 46px;
+  transform: translateX(-50%);
+  width: 66px;
+  height: 36px;
+  border-radius: 6px;
+  background: var(--surface-0);
+  border: 1.5px solid var(--border-hairline);
+  color: var(--ink-muted);
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 800;
+  z-index: 3;
+}
+
+.lever-node-cancel.active {
+  background: var(--surface-2);
+  border-color: var(--ink-primary);
+  color: var(--ink-primary);
+}
+
+/* Bottom Raise Panel: 4 Shortcuts + Direct Numeric Input */
+.preset-with-input-row {
+  display: grid;
+  grid-template-columns: 0.72fr 0.65fr 0.7fr 0.9fr 1.25fr;
+  gap: 4px;
+}
+
+.preset-with-input-row button {
+  background: var(--surface-1);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius);
+  color: var(--ink-primary);
+  padding: 7px 2px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.preset-with-input-row button.active {
+  background: var(--accent-gold);
+  border-color: var(--accent-gold);
+  color: #141004;
+}
+
+.preset-with-input-row button.preset-allin {
+  color: #f3958f;
+  border-color: var(--accent-danger);
+}
+
+.preset-with-input-row button.preset-allin.active {
+  background: var(--accent-danger);
+  color: #fff;
+}
+
+.direct-amount-input {
+  width: 100%;
+  background: var(--surface-1);
+  border: 1px solid var(--accent-gold);
+  border-radius: var(--radius);
+  color: var(--ink-primary);
+  padding: 6px 8px;
+  font-size: 14px;
+  font-weight: 900;
+  text-align: right;
+  outline: none;
+}
