@@ -795,25 +795,24 @@ export function TableView({
         </div>
       )}
 
-      {/* SLIME-METABALL MORPHING SHIFT-LEVER UI:
-          Inline SVG Gooey filter makes liquid slime ooze through the left/bottom/top passages
-          and morph seamlessly between Call Circle <-> Fold Circle <-> Cancel Capsule <-> Raise Bar <-> ALL IN Dome! */}
+      {/* PRECISION-MACHINED RECESSED GROOVE + 3D LIQUID-GLASS SLIME METABALL SHIFT-LEVER UI */}
       {isMyTurn && gestureActive && gestureOrigin && (() => {
-        const slimeFill =
+        const slimeGradientId =
           gestureMode === 'fold' || gestureMode === 'allin'
-            ? '#df4740'
+            ? 'url(#slime-grad-danger)'
             : gestureMode === 'cancel'
-              ? '#5a7268'
+              ? 'url(#slime-grad-cancel)'
               : gestureMode === 'raise'
-                ? '#e2b954'
-                : '#239e62';
+                ? 'url(#slime-grad-gold)'
+                : 'url(#slime-grad-call)';
 
-        // SVG local coordinate center: (130, 230)
+        // SVG local coordinate center: (130, 245) inside 260x350 viewBox
         const cx = 130;
-        const cy = 230;
+        const cy = 245;
         const leftOoze = slimeVec.x < -2 ? Math.min(78, -slimeVec.x) : 0;
         const bottomOoze = slimeVec.y > 2 ? Math.min(66, slimeVec.y) : 0;
         const upOoze = slimeVec.y < -2 ? Math.min(TRACK_HEIGHT_PX + 44, -slimeVec.y) : 0;
+        const allInCy = cy - (TRACK_HEIGHT_PX + 44);
 
         return (
           <div
@@ -821,15 +820,274 @@ export function TableView({
             style={{ left: gestureOrigin.x, top: gestureOrigin.y }}
             data-testid="shift-lever-ui"
           >
-            {/* Background Recessed Slots & Passages */}
+            {/* Unified SVG: Layer 1 Recessed Machined Groove + Layer 2 3D Glossy Liquid Slime */}
+            <svg
+              className="slime-svg"
+              width="260"
+              height="350"
+              viewBox="0 0 260 350"
+              aria-hidden="true"
+            >
+              <defs>
+                {/* Mode-aware dimensional liquid gradients */}
+                <linearGradient id="slime-grad-call" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#35d483" />
+                  <stop offset="55%" stopColor="#1fa360" />
+                  <stop offset="100%" stopColor="#126b3e" />
+                </linearGradient>
+                <linearGradient id="slime-grad-gold" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#f5d57a" />
+                  <stop offset="55%" stopColor="#dfae3e" />
+                  <stop offset="100%" stopColor="#a87b1e" />
+                </linearGradient>
+                <linearGradient id="slime-grad-danger" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#f2655d" />
+                  <stop offset="55%" stopColor="#dc3e37" />
+                  <stop offset="100%" stopColor="#9c1f1a" />
+                </linearGradient>
+                <linearGradient id="slime-grad-cancel" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#7c968b" />
+                  <stop offset="60%" stopColor="#566d63" />
+                  <stop offset="100%" stopColor="#3a4b44" />
+                </linearGradient>
+
+                {/* LAYER 1 FILTER: Seamless Recessed Machined Groove with Outer Bevel Rim & Carved Inner Shadow */}
+                <filter
+                  id="chip-glide-groove"
+                  filterUnits="userSpaceOnUse"
+                  x="-40"
+                  y="-40"
+                  width="340"
+                  height="430"
+                  colorInterpolationFilters="sRGB"
+                >
+                  {/* Smoothly fuse all channel passages & sockets with organic fillets */}
+                  <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="gBlur" />
+                  <feColorMatrix
+                    in="gBlur"
+                    mode="matrix"
+                    values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 26 -11"
+                    result="grooveShape"
+                  />
+
+                  {/* Subtle machined outer rim highlight */}
+                  <feMorphology in="grooveShape" operator="dilate" radius="1.4" result="rimExpand" />
+                  <feFlood floodColor="#d6f0e4" floodOpacity="0.16" result="rimTint" />
+                  <feComposite in="rimTint" in2="rimExpand" operator="in" result="outerRim" />
+
+                  {/* Dark felt-carved recessed floor */}
+                  <feFlood floodColor="#07120e" floodOpacity="0.88" result="floorTint" />
+                  <feComposite in="floorTint" in2="grooveShape" operator="in" result="grooveFloor" />
+
+                  {/* True inner shadow (carved depth along top/left lip of the channel) */}
+                  <feOffset in="grooveShape" dx="0" dy="3.5" result="offsetShape" />
+                  <feComposite in="grooveShape" in2="offsetShape" operator="out" result="innerLip" />
+                  <feGaussianBlur in="innerLip" stdDeviation="3.5" result="innerLipBlur" />
+                  <feFlood floodColor="#000000" floodOpacity="0.82" result="shadowTint" />
+                  <feComposite in="shadowTint" in2="innerLipBlur" operator="in" result="innerShadowRaw" />
+                  <feComposite in="innerShadowRaw" in2="grooveShape" operator="in" result="innerShadow" />
+
+                  <feMerge>
+                    <feMergeNode in="outerRim" />
+                    <feMergeNode in="grooveFloor" />
+                    <feMergeNode in="innerShadow" />
+                  </feMerge>
+                </filter>
+
+                {/* LAYER 2 FILTER: 3D Glossy Liquid-Glass Slime Metaball (Gooey Threshold + feSpecularLighting + Drop Shadow) */}
+                <filter
+                  id="chip-glide-slime"
+                  filterUnits="userSpaceOnUse"
+                  x="-40"
+                  y="-40"
+                  width="340"
+                  height="430"
+                  colorInterpolationFilters="sRGB"
+                >
+                  {/* Classic gooey metaball alpha threshold */}
+                  <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur" />
+                  <feColorMatrix
+                    in="blur"
+                    mode="matrix"
+                    values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10"
+                    result="goo"
+                  />
+
+                  {/* Soft surface heightmap for 3D specular liquid-glass sheen */}
+                  <feGaussianBlur in="goo" stdDeviation="3.2" result="heightMap" />
+                  <feSpecularLighting
+                    in="heightMap"
+                    surfaceScale="5.5"
+                    specularConstant="0.9"
+                    specularExponent="26"
+                    lightingColor="#ffffff"
+                    result="specRaw"
+                  >
+                    <fePointLight x="95" y="75" z="155" />
+                  </feSpecularLighting>
+                  <feComponentTransfer in="specRaw" result="specSoft">
+                    <feFuncA type="linear" slope="0.52" />
+                  </feComponentTransfer>
+                  <feComposite in="specSoft" in2="goo" operator="in" result="specClipped" />
+
+                  {/* Subtle physical lift shadow inside the recessed groove */}
+                  <feDropShadow
+                    in="goo"
+                    dx="0"
+                    dy="3"
+                    stdDeviation="3.2"
+                    floodColor="#000000"
+                    floodOpacity="0.48"
+                    result="slimeLifted"
+                  />
+
+                  <feMerge>
+                    <feMergeNode in="slimeLifted" />
+                    <feMergeNode in="specClipped" />
+                  </feMerge>
+                </filter>
+              </defs>
+
+              {/* LAYER 1: Single Seamless Machined Groove Housing (ALL IN + Vertical Track + Hub + Left Fold + Bottom Cancel) */}
+              <g filter="url(#chip-glide-groove)" fill="#07120e">
+                {/* Center Call/Check socket */}
+                <circle cx={cx} cy={cy} r={34} />
+                {/* Left passage + Fold socket */}
+                <rect x={cx - 78} y={cy - 11} width={78} height={22} rx={11} />
+                <circle cx={cx - 78} cy={cy} r={32} />
+                {/* Bottom passage + Cancel capsule socket */}
+                <rect x={cx - 11} y={cy} width={22} height={66} rx={11} />
+                <rect x={cx - 43} y={cy + 46} width={86} height={40} rx={20} />
+                {/* Vertical Raise channel */}
+                <rect
+                  x={cx - 20}
+                  y={allInCy}
+                  width={40}
+                  height={cy - allInCy}
+                  rx={20}
+                />
+                {/* Top ALL IN dome socket */}
+                <rect x={cx - 60} y={allInCy - 24} width={120} height={48} rx={24} />
+              </g>
+
+              {/* Subtle crisp hairline accents inside the recessed danger sockets & track */}
+              <g pointerEvents="none" fill="none">
+                <rect
+                  x={cx - 57}
+                  y={allInCy - 21}
+                  width={114}
+                  height={42}
+                  rx={21}
+                  stroke={gestureMode === 'allin' ? 'rgba(255,255,255,0.45)' : 'rgba(223,71,64,0.42)'}
+                  strokeWidth="1.2"
+                />
+                <circle
+                  cx={cx - 78}
+                  cy={cy}
+                  r={29}
+                  stroke={gestureMode === 'fold' ? 'rgba(255,255,255,0.4)' : 'rgba(223,71,64,0.32)'}
+                  strokeWidth="1.1"
+                />
+                {/* Vertical center hairline guide inside the raise channel */}
+                <line
+                  x1={cx}
+                  y1={cy - 34}
+                  x2={cx}
+                  y2={allInCy + 28}
+                  stroke="rgba(255,255,255,0.08)"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+              </g>
+
+              {/* LAYER 2: 3D Glossy Liquid-Glass Slime Metaball */}
+              <g filter="url(#chip-glide-slime)" fill={slimeGradientId} className="slime-group">
+                {/* Core slime pool anchored at Call hub */}
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={gestureMode === 'base' ? 29 : 20}
+                />
+
+                {/* Slime oozing through LEFT passage into Fold circle */}
+                {leftOoze > 0 && (
+                  <>
+                    <rect
+                      x={cx - leftOoze}
+                      y={cy - 8.5}
+                      width={leftOoze}
+                      height={17}
+                      rx={8.5}
+                    />
+                    <circle
+                      cx={cx - leftOoze}
+                      cy={cy}
+                      r={gestureMode === 'fold' ? 29 : 13 + (leftOoze / 78) * 14}
+                    />
+                  </>
+                )}
+
+                {/* Slime oozing through BOTTOM passage into Cancel capsule */}
+                {bottomOoze > 0 && (
+                  <>
+                    <rect
+                      x={cx - 8.5}
+                      y={cy}
+                      width={17}
+                      height={bottomOoze}
+                      rx={8.5}
+                    />
+                    <rect
+                      x={cx - (gestureMode === 'cancel' ? 39 : 18 + (bottomOoze / 66) * 18)}
+                      y={cy + bottomOoze - 17}
+                      width={gestureMode === 'cancel' ? 78 : 36 + (bottomOoze / 66) * 36}
+                      height={34}
+                      rx={17}
+                    />
+                  </>
+                )}
+
+                {/* Slime flowing UP vertical track -> morphing into Raise Bar or ALL IN Dome */}
+                {upOoze > 0 && (
+                  <>
+                    <rect
+                      x={cx - 11.5}
+                      y={cy - Math.min(upOoze, TRACK_HEIGHT_PX + 28)}
+                      width={23}
+                      height={Math.min(upOoze, TRACK_HEIGHT_PX + 28)}
+                      rx={11.5}
+                    />
+                    {gestureMode === 'allin' ? (
+                      <rect
+                        x={cx - 56}
+                        y={allInCy - 21}
+                        width={112}
+                        height={42}
+                        rx={21}
+                      />
+                    ) : (
+                      <rect
+                        x={cx - 26}
+                        y={cy - upOoze - 7.5}
+                        width={52}
+                        height={15}
+                        rx={7.5}
+                      />
+                    )}
+                  </>
+                )}
+              </g>
+            </svg>
+
+            {/* LAYER 3: Borderless Crisp Socket Labels & Magnetic Pot Tick Marks */}
             <div
-              className={`lever-slot-allin ${gestureMode === 'allin' ? 'occupied' : ''}`}
-              style={{ bottom: TRACK_HEIGHT_PX + 24 }}
+              className={`lever-label-slot lever-label-allin ${gestureMode === 'allin' ? 'occupied' : ''}`}
+              style={{ bottom: TRACK_HEIGHT_PX + 22 }}
             >
               ALL IN
             </div>
 
-            <div className="lever-vtrack" style={{ height: TRACK_HEIGHT_PX }}>
+            <div className="lever-tick-rail" style={{ height: TRACK_HEIGHT_PX }}>
               {snapTargets.map((m) => (
                 <div
                   key={m.label}
@@ -844,120 +1102,19 @@ export function TableView({
               ))}
             </div>
 
-            <div className="lever-left-arm" />
-            <div className={`lever-slot-fold ${gestureMode === 'fold' ? 'occupied' : ''}`}>
+            <div className={`lever-label-slot lever-label-fold ${gestureMode === 'fold' ? 'occupied' : ''}`}>
               フォールド
             </div>
 
-            <div className="lever-bottom-arm" />
-            <div className={`lever-slot-cancel ${gestureMode === 'cancel' ? 'occupied' : ''}`}>
+            <div className={`lever-label-slot lever-label-cancel ${gestureMode === 'cancel' ? 'occupied' : ''}`}>
               キャンセル
             </div>
 
-            <div className={`lever-slot-hub ${gestureMode === 'base' ? 'occupied' : ''}`}>
+            <div className={`lever-label-slot lever-label-hub ${gestureMode === 'base' ? 'occupied' : ''}`}>
               {callAmount > 0 ? 'コール' : 'チェック'}
             </div>
 
-            {/* SVG GOOEY SLIME METABALL LAYER: fluidly oozes through passages! */}
-            <svg
-              className="slime-svg"
-              width="260"
-              height="330"
-              viewBox="0 0 260 330"
-              aria-hidden="true"
-            >
-              <defs>
-                <filter id="chip-glide-slime">
-                  <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur" />
-                  <feColorMatrix
-                    in="blur"
-                    mode="matrix"
-                    values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"
-                    result="goo"
-                  />
-                  <feComposite in="SourceGraphic" in2="goo" operator="atop" />
-                </filter>
-              </defs>
-
-              <g filter="url(#chip-glide-slime)" fill={slimeFill} className="slime-group">
-                {/* Core slime pool anchored at Call hub (shrinks slightly as it flows out) */}
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r={gestureMode === 'base' ? 30 : 21}
-                />
-
-                {/* Slime oozing through LEFT passage into Fold circle */}
-                {leftOoze > 0 && (
-                  <>
-                    <rect
-                      x={cx - leftOoze}
-                      y={cy - 9}
-                      width={leftOoze}
-                      height={18}
-                      rx={9}
-                    />
-                    <circle
-                      cx={cx - leftOoze}
-                      cy={cy}
-                      r={gestureMode === 'fold' ? 30 : 14 + (leftOoze / 78) * 14}
-                    />
-                  </>
-                )}
-
-                {/* Slime oozing through BOTTOM passage into Cancel capsule */}
-                {bottomOoze > 0 && (
-                  <>
-                    <rect
-                      x={cx - 9}
-                      y={cy}
-                      width={18}
-                      height={bottomOoze}
-                      rx={9}
-                    />
-                    <rect
-                      x={cx - (gestureMode === 'cancel' ? 40 : 18 + (bottomOoze / 66) * 18)}
-                      y={cy + bottomOoze - 18}
-                      width={gestureMode === 'cancel' ? 80 : 36 + (bottomOoze / 66) * 36}
-                      height={36}
-                      rx={18}
-                    />
-                  </>
-                )}
-
-                {/* Slime flowing UP vertical track -> morphing into Raise Bar or ALL IN Dome */}
-                {upOoze > 0 && (
-                  <>
-                    <rect
-                      x={cx - 12}
-                      y={cy - Math.min(upOoze, TRACK_HEIGHT_PX + 28)}
-                      width={24}
-                      height={Math.min(upOoze, TRACK_HEIGHT_PX + 28)}
-                      rx={12}
-                    />
-                    {gestureMode === 'allin' ? (
-                      <rect
-                        x={cx - 58}
-                        y={cy - (TRACK_HEIGHT_PX + 44) - 23}
-                        width={116}
-                        height={46}
-                        rx={23}
-                      />
-                    ) : (
-                      <rect
-                        x={cx - 27}
-                        y={cy - upOoze - 8}
-                        width={54}
-                        height={16}
-                        rx={8}
-                      />
-                    )}
-                  </>
-                )}
-              </g>
-            </svg>
-
-            {/* Crisp Non-Blurred Active Label Overlay sitting cleanly on top of the Slime */}
+            {/* Crisp Non-Blurred Active Label Overlay sitting cleanly on top of the 3D Liquid Slime */}
             <div
               className={`lever-active-label mode-${gestureMode}`}
               style={{
