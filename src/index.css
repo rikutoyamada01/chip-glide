@@ -2843,6 +2843,31 @@ button:active:not(:disabled) {
   z-index: 11;
 }
 
+.plate-stack-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.plate-stack-delta {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+.plate-stack-delta.raise {
+  color: var(--accent-gold);
+}
+
+.plate-stack-delta.call {
+  color: #6ee7b7;
+}
+
+.plate-stack-delta.danger {
+  color: #f87171;
+}
+
 /* Full-width bottom action bar now that You stack is in the middle-left seat plate */
 .bottom-assist-bar .assist-actions {
   grid-template-columns: 0.85fr 1.3fr 1.05fr 1fr;

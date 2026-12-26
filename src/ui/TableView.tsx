@@ -701,40 +701,66 @@ export function TableView({
           );
         })}
 
-        {/* Local Player Unified Seat Plate (same design as opponents, positioned cleanly at middle-left) */}
-        <div
-          className="seat-anchor seat-anchor-me"
-          style={{ left: '17%', top: '53%' }}
-        >
-          <button
-            type="button"
-            className={`seat-plate seat-plate-btn seat-plate-me ${isMyTurn ? 'is-turn' : ''} ${
-              localPlayer.status === 'folded' ? 'is-folded' : ''
-            } ${localPlayer.status === 'allin' ? 'is-allin' : ''}`}
-            onClick={() => {
-              sound.playUiTap();
-              setSelectedStatsPlayerId(localPlayer.id);
-            }}
-            data-testid="seat-me"
-          >
-            <div className="plate-row-top">
-              <span className="plate-name">{localPlayer.name}</span>
-              {getRoleBadge(localPlayer) && (
-                <span className="dealer-badge">{getRoleBadge(localPlayer)}</span>
+        {/* Local Player Unified Seat Plate (cleanly inside own side of the betting line, shows -N delta during preview) */}
+        {(() => {
+          const pendingOutflow = previewVisible
+            ? gestureMode === 'allin'
+              ? maxAdd
+              : gestureMode === 'raise'
+                ? selectedAddAmount
+                : gestureMode === 'base'
+                  ? callAmount
+                  : 0
+            : 0;
+
+          return (
+            <div
+              className="seat-anchor seat-anchor-me"
+              style={{ left: '17%', top: '61%' }}
+            >
+              <button
+                type="button"
+                className={`seat-plate seat-plate-btn seat-plate-me ${isMyTurn ? 'is-turn' : ''} ${
+                  localPlayer.status === 'folded' ? 'is-folded' : ''
+                } ${localPlayer.status === 'allin' ? 'is-allin' : ''}`}
+                onClick={() => {
+                  sound.playUiTap();
+                  setSelectedStatsPlayerId(localPlayer.id);
+                }}
+                data-testid="seat-me"
+              >
+                <div className="plate-row-top">
+                  <span className="plate-name">{localPlayer.name}</span>
+                  {getRoleBadge(localPlayer) && (
+                    <span className="dealer-badge">{getRoleBadge(localPlayer)}</span>
+                  )}
+                  {localPlayer.status === 'allin' && <span className="plate-state-allin">ALL-IN</span>}
+                  {localPlayer.status === 'folded' && <span className="plate-state-fold">FOLD</span>}
+                </div>
+                <div className="plate-stack-row tabular">
+                  <span className="plate-stack" data-testid="my-stack">
+                    {formatChips(localPlayer.stack)}
+                  </span>
+                  {pendingOutflow > 0 && (
+                    <span
+                      className={`plate-stack-delta ${
+                        gestureMode === 'allin' ? 'danger' : gestureMode === 'base' ? 'call' : 'raise'
+                      }`}
+                      data-testid="my-stack-delta"
+                    >
+                      -{formatChips(pendingOutflow)}
+                    </span>
+                  )}
+                </div>
+              </button>
+              {localPlayer.bet > 0 && (
+                <div className="seat-street-bet tabular" data-testid="my-street-bet">
+                  場 {formatChips(localPlayer.bet)}
+                </div>
               )}
-              {localPlayer.status === 'allin' && <span className="plate-state-allin">ALL-IN</span>}
-              {localPlayer.status === 'folded' && <span className="plate-state-fold">FOLD</span>}
             </div>
-            <div className="plate-stack tabular" data-testid="my-stack">
-              {formatChips(remainingPreviewStack)}
-            </div>
-          </button>
-          {localPlayer.bet > 0 && (
-            <div className="seat-street-bet tabular" data-testid="my-street-bet">
-              場 {formatChips(localPlayer.bet)}
-            </div>
-          )}
-        </div>
+          );
+        })()}
       </div>
 
       {/* Center POT Board -> Fixed-position HUD that smoothly morphs into 2 columns during Glide/Raise! */}
