@@ -76,7 +76,7 @@ export function HostDrawer({
                 disabled={state.undoStack.length === 0}
                 data-testid="btn-undo"
               >
-                ↩ 1手戻す ({state.undoStack.length})
+                1手戻す ({state.undoStack.length})
               </button>
               <button
                 className="btn-secondary"

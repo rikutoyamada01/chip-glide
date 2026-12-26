@@ -207,22 +207,38 @@ export function TableView({
     onAction(cur.localId, 'check');
   };
 
-  const applyPresetToStaging = (targetAdded: number) => {
+  /**
+   * 1-tap RE-RAISE / BET preset: commits immediately and automatically glides
+   * the corresponding 3D chips from the player's stacks into the central pot.
+   */
+  const commitQuickRaise = (targetAdded: number) => {
     if (!isMyTurn) return;
     sound.unlock();
     const clamped = Math.min(localPlayer.stack, Math.max(1, Math.floor(targetAdded)));
+    const isAllIn = clamped >= localPlayer.stack;
     table3dRef.current?.clearStaging();
-    const denoms = decomposeToChipDenoms(clamped, 14);
-    denoms.forEach((d, idx) => {
-      window.setTimeout(() => {
-        table3dRef.current?.dropStagingChip(d, idx);
-        sound.playChipClick(0.85, idx);
-      }, idx * 24);
-    });
-    setStagedAmount(clamped);
-    setStagedChipCount(denoms.length);
+    const denoms = decomposeToChipDenoms(clamped, isAllIn ? 18 : 12);
+    denoms.forEach((d, idx) => table3dRef.current?.dropStagingChip(d, idx));
+
+    window.setTimeout(() => {
+      table3dRef.current?.commitGlideToPot(isAllIn);
+      if (isAllIn) {
+        sound.playAllInImpact();
+        onAction(localPlayer.id, 'allin');
+      } else {
+        sound.playFeltGlide(false);
+        onAction(
+          localPlayer.id,
+          state.currentBet === 0 ? 'bet' : 'raise',
+          localPlayer.bet + clamped
+        );
+      }
+    }, 35);
+
+    setStagedAmount(0);
+    setStagedChipCount(0);
     setRaiseTrayOpen(false);
-    onHoverStaging(clamped);
+    onHoverStaging(0);
   };
 
   const triggerAllInPush = () => {
@@ -394,9 +410,11 @@ export function TableView({
             {state.settings.displayInBB ? 'BB' : '実数'}
           </button>
           <span
-            className={`conn-dot ${wakeLockActive ? 'wakelock' : ''}`}
-            title={wakeLockActive ? 'Connected + Wake Lock ON' : 'Connected'}
-          />
+            className={`wakelock-tag ${wakeLockActive ? 'on' : ''}`}
+            title={wakeLockActive ? 'Screen Wake Lock ON' : 'Connected'}
+          >
+            {wakeLockActive ? 'WL' : 'ON'}
+          </span>
         </div>
       </header>
 
@@ -489,32 +507,32 @@ export function TableView({
         <span>500</span>
       </div>
 
-      {/* Expandable 1-Row Re-Raise Preset Strip (only shown when RE-RAISE is toggled) */}
+      {/* Expandable 1-Row Instant Re-Raise Strip (1-tap commits immediately + auto 3D Glide) */}
       {isMyTurn && raiseTrayOpen && (
         <div className="raise-preset-strip" data-testid="raise-preset-strip">
           <button
-            onClick={() => applyPresetToStaging(Math.max(1, minRaiseTotal - localPlayer.bet))}
+            onClick={() => commitQuickRaise(Math.max(1, minRaiseTotal - localPlayer.bet))}
             data-testid="preset-min"
           >
             MIN ({formatChips(minRaiseTotal)})
           </button>
           <button
             onClick={() =>
-              applyPresetToStaging(Math.max(state.settings.bigBlind, Math.floor(totalPot * 0.5)))
+              commitQuickRaise(Math.max(state.settings.bigBlind, Math.floor(totalPot * 0.5)))
             }
             data-testid="preset-half"
           >
             1/2 POT
           </button>
           <button
-            onClick={() => applyPresetToStaging(Math.max(state.settings.bigBlind, totalPot))}
+            onClick={() => commitQuickRaise(Math.max(state.settings.bigBlind, totalPot))}
             data-testid="preset-pot"
           >
             POT
           </button>
           <button
             onClick={() =>
-              applyPresetToStaging(
+              commitQuickRaise(
                 Math.max(state.settings.bigBlind * 2, state.currentBet * 2 - localPlayer.bet)
               )
             }

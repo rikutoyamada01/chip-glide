@@ -60,10 +60,9 @@ export function Lobby({ onStart }: LobbyProps) {
     <div className="lobby-root">
       <div className="lobby-card">
         <div className="lobby-brand">
-          <div className="brand-chip-icon">CG</div>
           <h1>CHIP GLIDE</h1>
           <p className="lobby-subtitle">
-            Three.js 3D卓 × 超軽量C/WASM物理 × サーバーレスP2P
+            Three.js 3D卓 / C-WASM物理 / サーバーレスP2P
           </p>
         </div>
 
@@ -94,7 +93,7 @@ export function Lobby({ onStart }: LobbyProps) {
         {tab === 'quick' && (
           <div className="lobby-panel">
             <p className="panel-desc">
-              スマホをテーブルに平置きして、チップを積み上げ・滑らせる（Glide）手触りを4人デモ卓で今すぐ体感できます。
+              スマホをテーブルに平置きして、手元の3D持ちチップで遊ぶ4人デモ卓を起動します。
             </p>
             <button
               className="btn-primary btn-large"
@@ -112,12 +111,6 @@ export function Lobby({ onStart }: LobbyProps) {
             >
               3Dポーカー卓を起動（デモ4人卓）
             </button>
-            <div className="feature-pills">
-              <span>C/WASM 物理</span>
-              <span>サイドポット自動計算</span>
-              <span>iOS Wake Lock</span>
-              <span>9B バイナリ同期</span>
-            </div>
           </div>
         )}
 

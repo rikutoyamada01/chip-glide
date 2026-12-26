@@ -177,7 +177,7 @@ export function App() {
     };
   }, []);
 
-  // Demo mode: gentle AI opponents act automatically so user can test full hands seamlessly
+  // Demo mode: automated opponent turns for single-device testing
   useEffect(() => {
     if (!session || session.mode !== 'demo' || !gameState) return;
     if (gameState.street === 'idle' || gameState.street === 'showdown') return;

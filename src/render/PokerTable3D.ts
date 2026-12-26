@@ -444,7 +444,7 @@ export class PokerTable3D {
   }
 
   private findHitRackColumn(worldPoint: THREE.Vector3): RackColumnSpec | null {
-    // Generous hit radius around each 3D chip stack for effortless flat-on-table tapping
+    // Hit radius around each 3D chip stack for flat-on-table tapping
     let best: RackColumnSpec | null = null;
     let bestDist = 0.42;
     for (const col of RACK_COLUMNS) {
