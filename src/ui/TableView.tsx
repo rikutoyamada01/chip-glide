@@ -71,6 +71,7 @@ export function TableView({
   const [raisePanelOpen, setRaisePanelOpen] = useState(false);
   const [gestureActive, setGestureActive] = useState(false);
   const [gestureOrigin, setGestureOrigin] = useState<{ x: number; y: number } | null>(null);
+  const [leverOffset, setLeverOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [gestureMode, setGestureMode] = useState<GestureMode>('none');
   const [selectedAddAmount, setSelectedAddAmount] = useState(0);
   const [customInputText, setCustomInputText] = useState('');
@@ -432,10 +433,11 @@ export function TableView({
       setRaisePanelOpen(false);
       setGestureActive(true);
       setGestureOrigin(computeSafeOrigin(startPos.x, startPos.y));
+      setLeverOffset({ x: 0, y: 0 });
       setGestureMode('base');
       setSelectedAddAmount(callAmount);
-      sound.playChipClick(0.8);
-    }, 180);
+      sound.playUiTap();
+    }, 170);
   };
 
   const handleChipPadPointerMove = (e: React.PointerEvent) => {
@@ -455,42 +457,53 @@ export function TableView({
     }
     if (!gestureActive && dist <= 14) return;
 
-    // 1. Left branch -> FOLD (matches sketch!)
+    // 1. Left branch -> FOLD (circle cursor snaps smoothly into left fold pad)
     if (dx < -38 && Math.abs(dy) < 55) {
       stopAllInCharge();
       if (gestureMode !== 'fold') sound.playSnapTick();
       setGestureMode('fold');
+      setLeverOffset({ x: -78, y: 0 });
       setSelectedAddAmount(0);
       setSnappedLabel(null);
       table3dRef.current?.clearStaging();
       return;
     }
 
-    // 2. Bottom branch -> CANCEL (matches sketch!)
+    // 2. Bottom branch -> CANCEL (circle cursor snaps smoothly into bottom cancel pad)
     if (dy > 34 && Math.abs(dx) < 60) {
       stopAllInCharge();
-      if (gestureMode !== 'cancel') sound.playChipClick(0.4);
+      if (gestureMode !== 'cancel') sound.playUiTap();
       setGestureMode('cancel');
+      setLeverOffset({ x: 0, y: 66 });
       setSelectedAddAmount(0);
       setSnappedLabel(null);
       table3dRef.current?.clearStaging();
       return;
     }
 
-    // 3. Center hub -> CALL / CHECK
+    // 3. Center hub -> CALL / CHECK (circle cursor follows subtle finger nudge inside hub)
     const rawUp = -dy;
     if (rawUp < 24) {
       stopAllInCharge();
       setGestureMode('base');
+      setLeverOffset({
+        x: Math.max(-14, Math.min(14, dx * 0.4)),
+        y: Math.max(-14, Math.min(14, dy * 0.4)),
+      });
       setSelectedAddAmount(callAmount);
       setSnappedLabel(null);
       table3dRef.current?.setLiveGlidePreview(callAmount, 0.04);
       return;
     }
 
-    // 4. Vertical Raise Track (24px..24+TRACK_HEIGHT_PX) -> 0..1 exact mapping to [minRaiseAdd..maxAdd]
+    // 4. Vertical Raise Track -> cursor morphs from CIRCLE into precision BAR!
     const pos = Math.max(0, Math.min(1, (rawUp - 24) / TRACK_HEIGHT_PX));
     const { amount, snap } = posToAmountWithSnap(pos);
+    const snappedPos = amountToPos(amount);
+    setLeverOffset({
+      x: 0,
+      y: -(26 + snappedPos * TRACK_HEIGHT_PX),
+    });
     applySelectedAmount(amount, snap);
   };
 
@@ -573,7 +586,10 @@ export function TableView({
       <header className="top-strip">
         <button
           className="strip-btn"
-          onClick={onOpenDrawer}
+          onClick={() => {
+            sound.playUiTap();
+            onOpenDrawer();
+          }}
           data-testid="btn-open-drawer"
           aria-label="メニュー"
         >
@@ -591,12 +607,22 @@ export function TableView({
         </div>
 
         <div className="strip-right">
-          <button className="strip-btn-text" onClick={onToggleBB} data-testid="btn-toggle-bb">
+          <button
+            className="strip-btn-text"
+            onClick={() => {
+              sound.playUiTap();
+              onToggleBB();
+            }}
+            data-testid="btn-toggle-bb"
+          >
             {state.settings.displayInBB ? 'BB' : '実数'}
           </button>
           <button
             className="strip-btn-text dev-trigger"
-            onClick={onToggleDev}
+            onClick={() => {
+              sound.playUiTap();
+              onToggleDev();
+            }}
             data-testid="btn-toggle-dev"
           >
             DEV
@@ -788,7 +814,7 @@ export function TableView({
               }}
             />
 
-            {/* Exact 1/2 Pot & Pot horizontal lines with right-side labels (matching sketch!) */}
+            {/* Exact 1/2 Pot & Pot horizontal lines with right-side labels */}
             {snapTargets.map((m) => (
               <div
                 key={m.label}
@@ -801,14 +827,6 @@ export function TableView({
                 </span>
               </div>
             ))}
-
-            {/* Live sliding indicator bar */}
-            {(gestureMode === 'raise' || gestureMode === 'allin') && (
-              <div
-                className={`lever-thumb ${gestureMode === 'allin' ? 'danger' : ''}`}
-                style={{ bottom: `${Math.round(sliderPosPct)}%` }}
-              />
-            )}
           </div>
 
           {/* Left Branch -> フォールド */}
@@ -823,10 +841,19 @@ export function TableView({
             キャンセル
           </div>
 
-          {/* Center Origin Hub -> コール / チェック */}
+          {/* Center Origin Pad -> コール / チェック */}
           <div className={`lever-hub ${gestureMode === 'base' ? 'active' : ''}`}>
             {callAmount > 0 ? 'コール' : 'チェック'}
           </div>
+
+          {/* Morphing Finger Cursor: Circle on pads <-> Precision Bar on vertical track <-> Bold Circle on ALL IN */}
+          <div
+            className={`lever-cursor mode-${gestureMode}`}
+            style={{
+              transform: `translate(calc(-50% + ${leverOffset.x}px), calc(-50% + ${leverOffset.y}px))`,
+            }}
+            data-testid="lever-cursor"
+          />
         </div>
       )}
 

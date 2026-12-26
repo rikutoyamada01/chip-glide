@@ -183,6 +183,29 @@ export class SoundEngine {
   }
 
   /**
+   * Subtle crisp tactile click for every UI button press
+   */
+  public playUiTap(): void {
+    if (this.muted) return;
+    const ctx = this.unlock();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(920, now);
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.018);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.09, now + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.022);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.025);
+    this.vibrate(8);
+  }
+
+  /**
    * Rising low-frequency tension swell during the 0.6s ALL-IN charge ("tame")
    */
   public playAllInChargeRiser(): void {

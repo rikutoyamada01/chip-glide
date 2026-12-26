@@ -2127,3 +2127,353 @@ body,
   text-align: right;
   outline: none;
 }
+
+/* ==================== MODERN CRAFT UI OVERHAUL & MORPHING LEVER ==================== */
+:root {
+  --surface-0: rgba(10, 19, 15, 0.94);
+  --surface-1: rgba(17, 32, 26, 0.94);
+  --surface-2: rgba(26, 48, 39, 0.96);
+  --border-hairline: rgba(255, 255, 255, 0.11);
+  --border-active: #2fd180;
+  --accent-gold: #e2b954;
+  --accent-danger: #df4740;
+  --ink-primary: #f7f6f2;
+  --ink-muted: #93aba0;
+  --radius: 10px;
+}
+
+/* Global tactile spring press reaction on every interactive button */
+button {
+  transition:
+    transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    filter 0.12s ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.93) translateY(1px);
+  filter: brightness(1.14);
+}
+
+/* Subtle physical top-edge highlight on modern surfaces */
+.lobby-card,
+.seat-plate,
+.center-pot-board,
+.top-action-readout,
+.poker-raise-panel,
+.showdown-card,
+.board-sheet,
+.dev-panel {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 8px 20px rgba(0, 0, 0, 0.34);
+}
+
+.top-strip {
+  height: calc(40px + env(safe-area-inset-top));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.strip-btn,
+.strip-right {
+  height: 40px;
+}
+
+.strip-btn-text {
+  border-radius: 7px;
+  padding: 4px 9px;
+}
+
+.seat-plate {
+  border-radius: 11px;
+  padding: 6px 11px;
+  min-width: 90px;
+}
+
+.seat-street-bet {
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+}
+
+.center-pot-board {
+  border-radius: 14px;
+  padding: 7px 18px;
+}
+
+.my-center-stack-hud {
+  border-radius: 999px;
+  padding: 4px 14px;
+}
+
+.glide-micro-hint {
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+
+.bottom-assist-bar {
+  height: calc(56px + env(safe-area-inset-bottom));
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  gap: 7px;
+}
+
+.assist-btn {
+  border-radius: 11px;
+  font-size: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.assist-call,
+.assist-check {
+  background: #17412e;
+}
+
+.assist-raise {
+  background: #332914;
+}
+
+.btn-primary,
+.btn-sharp-gold,
+.btn-allin-confirm,
+.btn-secondary {
+  border-radius: 11px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+/* Modernized Raise Panel & Horizontal Slider */
+.poker-raise-panel {
+  border-top: 1px solid rgba(226, 185, 84, 0.45);
+  border-radius: 16px 16px 0 0;
+  padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+  gap: 12px;
+}
+
+.preset-with-input-row button,
+.direct-amount-input,
+.step-btn {
+  border-radius: 9px;
+}
+
+.h-slider-track::before {
+  height: 8px;
+  border-radius: 999px;
+}
+
+.h-slider-fill {
+  height: 8px;
+  border-radius: 999px;
+}
+
+.h-slider-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ==================== FINGER-SHAPED ORGANIC SHIFT-LEVER & MORPHING CURSOR ==================== */
+.lever-root {
+  animation: leverPopIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes leverPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Center Finger Pad: Organic Circle fitting the fingertip */
+.lever-hub {
+  width: 62px;
+  height: 62px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  background: rgba(12, 24, 19, 0.94);
+  font-size: 11px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 6px 16px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.lever-hub.active {
+  transform: translate(-50%, -50%) scale(1.08);
+  border-color: var(--border-active);
+  background: #16442f;
+  color: #e6ffef;
+}
+
+/* Smooth Capsule Vertical Track */
+.lever-vtrack {
+  bottom: 26px;
+  width: 38px;
+  border-radius: 20px 20px 6px 6px;
+  background: rgba(10, 20, 16, 0.92);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  border-bottom: none;
+  overflow: visible;
+}
+
+.lever-vfill {
+  border-radius: 18px 18px 0 0;
+}
+
+.lever-tick-label {
+  left: 44px;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 10px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.14s ease;
+}
+
+.lever-tick.snapped .lever-tick-label {
+  transform: scale(1.08);
+}
+
+/* Organic Oval ALL IN Dome Cap */
+.lever-allin-cap {
+  width: 112px;
+  height: 44px;
+  border-radius: 999px;
+  background: rgba(28, 13, 13, 0.94);
+  border: 2px solid var(--accent-danger);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 6px 18px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.lever-allin-cap.active {
+  transform: translateX(-50%) scale(1.12);
+  background: var(--accent-danger);
+  border-color: #fff;
+  color: #fff;
+}
+
+/* Left Branch -> Round Fold Pad */
+.lever-left-arm {
+  right: 28px;
+  top: -8px;
+  width: 26px;
+  height: 16px;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.lever-node-fold {
+  right: 50px;
+  width: 58px;
+  height: 58px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  background: rgba(14, 24, 20, 0.94);
+  font-size: 10px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  transition:
+    transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.lever-node-fold.active {
+  transform: translateY(-50%) scale(1.14);
+  background: var(--accent-danger);
+  border-color: #fff;
+  color: #fff;
+}
+
+/* Bottom Branch -> Round Capsule Cancel Pad */
+.lever-bottom-arm {
+  left: -8px;
+  top: 28px;
+  width: 16px;
+  height: 22px;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.lever-node-cancel {
+  top: 48px;
+  width: 78px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  background: rgba(14, 24, 20, 0.94);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  transition:
+    transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.lever-node-cancel.active {
+  transform: translateX(-50%) scale(1.1);
+  background: var(--surface-2);
+  border-color: var(--ink-primary);
+  color: var(--ink-primary);
+}
+
+/* MORPHING FINGER CURSOR: Circle on Pads <-> Precision Bar on Raise Track <-> Bold Circle on ALL IN */
+.lever-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: rgba(247, 246, 242, 0.92);
+  border: 2px solid var(--accent-gold);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  z-index: 6;
+  pointer-events: none;
+  transition:
+    width 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+/* Morphs from Circle -> Precision Horizontal Bar while sliding up the vertical raise track! */
+.lever-cursor.mode-raise {
+  width: 48px;
+  height: 11px;
+  border-radius: 999px;
+  background: var(--accent-gold);
+  border: 2px solid #fff;
+}
+
+/* Morphs back from Bar -> Bold Crimson Circle at ALL IN! */
+.lever-cursor.mode-allin {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--accent-danger);
+  border: 2.5px solid #fff;
+}
+
+.lever-cursor.mode-fold {
+  width: 28px;
+  height: 28px;
+  background: var(--accent-danger);
+  border-color: #fff;
+}
+
+.lever-cursor.mode-cancel {
+  width: 24px;
+  height: 24px;
+  background: var(--ink-muted);
+  border-color: #fff;
+}
