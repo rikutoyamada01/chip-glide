@@ -24,7 +24,7 @@ interface TableViewProps {
 
 type GestureMode = 'none' | 'cancel' | 'base' | 'raise' | 'allin' | 'fold';
 
-const TRACK_HEIGHT_PX = 200;
+const TRACK_HEIGHT_PX = 152;
 
 function getSeatPos(idx: number, total: number): { left: string; top: string; x3d: number; z3d: number } {
   if (total === 1) return { left: '50%', top: '13%', x3d: 0, z3d: -1.4 };
@@ -409,15 +409,19 @@ export function TableView({
   };
 
   /**
-   * Computes a clamped screen origin for the sketch-based Shift-Lever Glide UI
-   * so Left (Fold), Bottom (Cancel), Top (ALL IN), and Right labels never clip offscreen.
+   * Computes a clamped screen origin inside the chip-pile region so:
+   * - Top ALL IN cap NEVER overlaps the Center POT display (at ~37% height)
+   * - Left (Fold), Bottom (Cancel), and Right Pot labels never clip offscreen
    */
   const computeSafeOrigin = (x: number, y: number): { x: number; y: number } => {
     const w = window.innerWidth || 390;
     const h = window.innerHeight || 844;
+    const potSafeBottomY = h * 0.44 + TRACK_HEIGHT_PX + 48;
+    const minY = Math.max(h * 0.68, potSafeBottomY);
+    const maxY = h - 108;
     return {
-      x: Math.max(104, Math.min(w - 135, x)),
-      y: Math.max(TRACK_HEIGHT_PX + 115, Math.min(h - 115, y)),
+      x: Math.max(108, Math.min(w - 138, x)),
+      y: Math.max(minY, Math.min(maxY, y)),
     };
   };
 
@@ -496,13 +500,14 @@ export function TableView({
       return;
     }
 
-    // 4. Vertical Raise Track -> cursor morphs from CIRCLE into precision BAR!
+    // 4. Vertical Raise Track -> single knob morphs from CIRCLE into precision BAR (and into ALL IN dome at top!)
     const pos = Math.max(0, Math.min(1, (rawUp - 24) / TRACK_HEIGHT_PX));
     const { amount, snap } = posToAmountWithSnap(pos);
     const snappedPos = amountToPos(amount);
+    const isTopAllIn = amount >= maxAdd;
     setLeverOffset({
       x: 0,
-      y: -(26 + snappedPos * TRACK_HEIGHT_PX),
+      y: isTopAllIn ? -(TRACK_HEIGHT_PX + 44) : -(26 + snappedPos * TRACK_HEIGHT_PX),
     });
     applySelectedAmount(amount, snap);
   };
@@ -680,29 +685,30 @@ export function TableView({
         })}
       </div>
 
-      {/* Prominent Center POT Display */}
-      {!previewVisible && (
-        <button
-          className="center-pot-board"
-          onClick={() => setBoardOpen((v) => !v)}
-          data-testid="btn-pot-board"
-        >
-          <span className="center-pot-label">POT 総額</span>
-          <strong className="center-pot-amount tabular">{formatChips(totalPot)}</strong>
-          {state.pots.length > 1 && (
-            <div className="center-sidepots tabular">
-              {state.pots.map((p) => (
-                <span key={p.id}>
-                  {p.label === 'Main Pot' ? 'Main' : p.label.replace('Side Pot ', 'S')}:{' '}
-                  {formatChips(p.amount)}
-                </span>
-              ))}
-            </div>
-          )}
-        </button>
-      )}
+      {/* Prominent Center POT Display (STAYS VISIBLE during long-press Glide!) */}
+      <button
+        className="center-pot-board"
+        onClick={() => {
+          sound.playUiTap();
+          setBoardOpen((v) => !v);
+        }}
+        data-testid="btn-pot-board"
+      >
+        <span className="center-pot-label">POT 総額</span>
+        <strong className="center-pot-amount tabular">{formatChips(totalPot)}</strong>
+        {state.pots.length > 1 && (
+          <div className="center-sidepots tabular">
+            {state.pots.map((p) => (
+              <span key={p.id}>
+                {p.label === 'Main Pot' ? 'Main' : p.label.replace('Side Pot ', 'S')}:{' '}
+                {formatChips(p.amount)}
+              </span>
+            ))}
+          </div>
+        )}
+      </button>
 
-      {/* Compact Top Readout Banner (Finger-Safe, sits cleanly near top during Slide or Raise Panel) */}
+      {/* Compact Top Readout Banner (Finger-Safe, sits cleanly at very top without hiding POT) */}
       {previewVisible && (
         <div
           className={`top-action-readout ${gestureMode}`}
@@ -784,24 +790,24 @@ export function TableView({
         </div>
       )}
 
-      {/* SKETCH-FAITHFUL LONG-PRESS SHIFT-LEVER GLIDE UI!
-          Origin = コール / チェック, Left = フォールド, Bottom = キャンセル,
-          Up = Vertical track with 1/2 Pot & Pot lines -> Top Cap = ALL IN */}
+      {/* UNIFIED SINGLE-KNOB MORPHING SHIFT-LEVER UI:
+          Subtle background slots + ONE living morphing knob that transforms between
+          Call Circle <-> Fold Circle <-> Cancel Capsule <-> Raise Bar <-> ALL IN Dome! */}
       {isMyTurn && gestureActive && gestureOrigin && (
         <div
           className="lever-root"
           style={{ left: gestureOrigin.x, top: gestureOrigin.y }}
           data-testid="shift-lever-ui"
         >
-          {/* Top ALL IN Dome Cap */}
+          {/* Background Slot: ALL IN */}
           <div
-            className={`lever-allin-cap ${gestureMode === 'allin' ? 'active' : ''}`}
+            className={`lever-slot-allin ${gestureMode === 'allin' ? 'occupied' : ''}`}
             style={{ bottom: TRACK_HEIGHT_PX + 24 }}
           >
-            <span>ALL IN</span>
+            ALL IN
           </div>
 
-          {/* Vertical Raise Track rising straight up from the Center Hub */}
+          {/* Background Channel: Vertical Raise Track */}
           <div className="lever-vtrack" style={{ height: TRACK_HEIGHT_PX }}>
             <div
               className={`lever-vfill ${gestureMode === 'allin' ? 'danger' : ''}`}
@@ -813,8 +819,6 @@ export function TableView({
                 }%`,
               }}
             />
-
-            {/* Exact 1/2 Pot & Pot horizontal lines with right-side labels */}
             {snapTargets.map((m) => (
               <div
                 key={m.label}
@@ -829,31 +833,36 @@ export function TableView({
             ))}
           </div>
 
-          {/* Left Branch -> フォールド */}
+          {/* Background Slot: Left Fold */}
           <div className="lever-left-arm" />
-          <div className={`lever-node-fold ${gestureMode === 'fold' ? 'active' : ''}`}>
+          <div className={`lever-slot-fold ${gestureMode === 'fold' ? 'occupied' : ''}`}>
             フォールド
           </div>
 
-          {/* Bottom Branch -> キャンセル */}
+          {/* Background Slot: Bottom Cancel */}
           <div className="lever-bottom-arm" />
-          <div className={`lever-node-cancel ${gestureMode === 'cancel' ? 'active' : ''}`}>
+          <div className={`lever-slot-cancel ${gestureMode === 'cancel' ? 'occupied' : ''}`}>
             キャンセル
           </div>
 
-          {/* Center Origin Pad -> コール / チェック */}
-          <div className={`lever-hub ${gestureMode === 'base' ? 'active' : ''}`}>
+          {/* Background Slot: Center Call/Check */}
+          <div className={`lever-slot-hub ${gestureMode === 'base' ? 'occupied' : ''}`}>
             {callAmount > 0 ? 'コール' : 'チェック'}
           </div>
 
-          {/* Morphing Finger Cursor: Circle on pads <-> Precision Bar on vertical track <-> Bold Circle on ALL IN */}
+          {/* THE SINGLE LIVING MORPHING KNOB (the Call circle itself moves & morphs!) */}
           <div
-            className={`lever-cursor mode-${gestureMode}`}
+            className={`lever-morph-knob mode-${gestureMode}`}
             style={{
               transform: `translate(calc(-50% + ${leverOffset.x}px), calc(-50% + ${leverOffset.y}px))`,
             }}
-            data-testid="lever-cursor"
-          />
+            data-testid="lever-morph-knob"
+          >
+            {gestureMode === 'base' && (callAmount > 0 ? 'コール' : 'チェック')}
+            {gestureMode === 'fold' && 'フォールド'}
+            {gestureMode === 'cancel' && 'キャンセル'}
+            {gestureMode === 'allin' && 'ALL IN'}
+          </div>
         </div>
       )}
 
