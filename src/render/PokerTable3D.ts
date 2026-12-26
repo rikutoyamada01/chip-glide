@@ -266,15 +266,30 @@ export class PokerTable3D {
   }
 
   /**
+   * Adds dramatic camera pull-in & micro-tremor during ALL-IN charge ("tame")
+   */
+  public setAllInChargeTension(charging: boolean): void {
+    if (charging) {
+      this.shakeIntensity = Math.max(this.shakeIntensity, 0.028);
+      this.baseCamPos.set(0, 4.68, 3.98);
+      this.wakeAndRender();
+    } else {
+      this.baseCamPos.set(0, 4.95, 4.25);
+      this.wakeAndRender();
+    }
+  }
+
+  /**
    * Glides staged (or auto-spawned) chips into the central Pot!
    */
   public commitGlideToPot(amount: number, isAllIn = false): void {
     if (!this.physics.isReady()) return;
+    this.baseCamPos.set(0, 4.95, 4.25);
     if (isAllIn) {
-      this.hitstopRemainingMs = 85;
-      this.shakeIntensity = 0.09;
+      this.hitstopRemainingMs = 110;
+      this.shakeIntensity = 0.11;
       this.triggerRipple('#c83e37', 0, -0.2);
-      this.physics.glideGroupTo(GROUP_RACK, GROUP_POT, 0, -0.25, 4.2, true);
+      this.physics.glideGroupTo(GROUP_RACK, GROUP_POT, 0, -0.25, 4.4, true);
       this.lastRackStack = 0;
     } else {
       // Ensure chips exist in staging if committed via quick button/double-tap

@@ -160,6 +160,61 @@ export class SoundEngine {
   }
 
   /**
+   * Subtle crisp magnetic snap tick when slider hits 1/2 POT or POT
+   */
+  public playSnapTick(): void {
+    if (this.muted) return;
+    const ctx = this.unlock();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1480, now);
+    osc.frequency.exponentialRampToValueAtTime(980, now + 0.025);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.16, now + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.035);
+    this.vibrate(14);
+  }
+
+  /**
+   * Rising low-frequency tension swell during the 0.6s ALL-IN charge ("tame")
+   */
+  public playAllInChargeRiser(): void {
+    if (this.muted) return;
+    const ctx = this.unlock();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dur = 0.58;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(62, now);
+    osc.frequency.exponentialRampToValueAtTime(195, now + dur);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(220, now);
+    lp.frequency.exponentialRampToValueAtTime(900, now + dur);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.24, now + dur * 0.9);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.04);
+
+    osc.connect(lp);
+    lp.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.05);
+    this.vibrate([15, 60, 20, 60, 35]);
+  }
+
+  /**
    * Dramatic All-In bass thump + cascading clay chips
    */
   public playAllInImpact(): void {

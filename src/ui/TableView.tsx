@@ -22,7 +22,7 @@ interface TableViewProps {
   onToggleDev: () => void;
 }
 
-type GlideMode = 'none' | 'cancel' | 'base' | 'raise' | 'allin' | 'fold';
+type GestureMode = 'none' | 'cancel' | 'base' | 'raise' | 'allin' | 'fold';
 
 function getSeatPos(idx: number, total: number): { left: string; top: string; x3d: number; z3d: number } {
   if (total === 1) return { left: '50%', top: '13%', x3d: 0, z3d: -1.4 };
@@ -33,18 +33,18 @@ function getSeatPos(idx: number, total: number): { left: string; top: string; x3
   }
   if (total === 3) {
     const slots = [
-      { left: '17%', top: '24%', x3d: -1.4, z3d: -0.35 },
+      { left: '17%', top: '23%', x3d: -1.4, z3d: -0.35 },
       { left: '50%', top: '12%', x3d: 0, z3d: -1.45 },
-      { left: '83%', top: '24%', x3d: 1.4, z3d: -0.35 },
+      { left: '83%', top: '23%', x3d: 1.4, z3d: -0.35 },
     ];
     return slots[idx % 3];
   }
   const slots = [
-    { left: '15%', top: '34%', x3d: -1.45, z3d: 0.45 },
+    { left: '15%', top: '33%', x3d: -1.45, z3d: 0.45 },
     { left: '20%', top: '17%', x3d: -1.3, z3d: -0.95 },
     { left: '50%', top: '11%', x3d: 0, z3d: -1.45 },
     { left: '80%', top: '17%', x3d: 1.3, z3d: -0.95 },
-    { left: '85%', top: '34%', x3d: 1.45, z3d: 0.45 },
+    { left: '85%', top: '33%', x3d: 1.45, z3d: 0.45 },
   ];
   return slots[idx % slots.length];
 }
@@ -65,27 +65,27 @@ export function TableView({
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const table3dRef = useRef<PokerTable3D | null>(null);
 
-  // Unified Slide-Glide & Preview State
-  const [glideOpen, setGlideOpen] = useState(false);
-  const [glideMode, setGlideMode] = useState<GlideMode>('none');
-  const [glideRatio, setGlideRatio] = useState(0); // 0..1 on the vertical rail
-  /** Amount added from player's stack for this action (includes callAmount + raiseExtra) */
+  // Online-poker-style Raise Panel + Direct Chip Gesture State
+  const [raisePanelOpen, setRaisePanelOpen] = useState(false);
+  const [gestureActive, setGestureActive] = useState(false);
+  const [gestureMode, setGestureMode] = useState<GestureMode>('none');
   const [selectedAddAmount, setSelectedAddAmount] = useState(0);
-  const [isDraggingGlide, setIsDraggingGlide] = useState(false);
-  const [allInCharged, setAllInCharged] = useState(false);
+  const [snappedLabel, setSnappedLabel] = useState<string | null>(null);
+  const [allInChargePct, setAllInChargePct] = useState(0); // 0..100 for dramatic 0.6s "tame"
 
-  const [raiseTrayOpen, setRaiseTrayOpen] = useState(false);
   const [boardOpen, setBoardOpen] = useState(false);
   const [allInBanner, setAllInBanner] = useState<string | null>(null);
   const [selectedWinners, setSelectedWinners] = useState<Record<string, string[]>>({});
   const [showGestureHint, setShowGestureHint] = useState(true);
 
-  const pointerStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const holdTimerRef = useRef<number | null>(null);
-  const allInChargeTimerRef = useRef<number | null>(null);
+  const chargeRafRef = useRef<number | null>(null);
+  const chargeStartRef = useRef<number | null>(null);
   const lastTapTimeRef = useRef(0);
+  const lastSnapRef = useRef<string | null>(null);
   const lastLogIdRef = useRef<string | null>(null);
-  const railRef = useRef<HTMLDivElement | null>(null);
+  const sliderTrackRef = useRef<HTMLDivElement | null>(null);
 
   const localPlayer = useMemo(
     () => state.players.find((p) => p.id === localPlayerId) ?? state.players[0],
@@ -107,17 +107,19 @@ export function TableView({
   const callAmount = getCallAmount(state, localPlayer.id);
   const canCheck = isMyTurn && callAmount === 0;
   const minRaiseTotal = getMinRaiseTotal(state, localPlayer.id);
-  const minRaiseAdd = Math.min(localPlayer.stack, Math.max(callAmount + 1, minRaiseTotal - localPlayer.bet));
+  const minRaiseAdd = Math.min(
+    localPlayer.stack,
+    Math.max(callAmount + 1, minRaiseTotal - localPlayer.bet)
+  );
   const maxAdd = localPlayer.stack;
   const totalPot = getTotalPot(state);
+  const betStep = Math.max(1, state.settings.bigBlind);
 
-  // Concrete preset amounts (how much gets added from player's stack)
-  // Pot-sized raise in poker = call + (pot + call)
+  // Exact preset amounts (amount added from player's stack)
   const potRaiseAdd = Math.min(maxAdd, Math.max(minRaiseAdd, callAmount + totalPot + callAmount));
-  const halfPotAdd = Math.min(maxAdd, Math.max(minRaiseAdd, callAmount + Math.floor((totalPot + callAmount) * 0.5)));
-  const twoXAdd = Math.min(
+  const halfPotAdd = Math.min(
     maxAdd,
-    Math.max(minRaiseAdd, state.currentBet > 0 ? state.currentBet * 2 - localPlayer.bet : state.settings.bigBlind * 2)
+    Math.max(minRaiseAdd, callAmount + Math.floor((totalPot + callAmount) * 0.5))
   );
 
   const formatChips = (amount: number): string => {
@@ -128,24 +130,49 @@ export function TableView({
     return amount.toLocaleString();
   };
 
-  // Convert an added amount into 0..1 vertical rail position (0.08..0.92 range for raises)
-  const amountToRatio = (addAmt: number): number => {
-    if (addAmt <= callAmount) return 0;
-    if (addAmt >= maxAdd) return 1;
-    const span = Math.max(1, maxAdd - minRaiseAdd);
-    const t = Math.max(0, Math.min(1, (addAmt - minRaiseAdd) / span));
-    return 0.12 + t * 0.8;
+  /**
+   * Non-linear online-poker slider curve (pow 0.45) with exact inverse:
+   * Gives generous thumb precision around 1/2 POT and POT even with deep stacks,
+   * while keeping marker positions 100% exact to the chip amount.
+   */
+  const SLIDER_CURVE = 0.45;
+
+  const amountToPos = (amt: number): number => {
+    if (maxAdd <= minRaiseAdd) return 1;
+    const t = Math.max(0, Math.min(1, (amt - minRaiseAdd) / (maxAdd - minRaiseAdd)));
+    return Math.pow(t, SLIDER_CURVE);
   };
 
-  // Convert 0..1 vertical rail position into a clean rounded chip amount
-  const ratioToAmount = (r: number): number => {
-    if (r < 0.08) return callAmount;
-    if (r >= 0.93) return maxAdd;
-    const t = (r - 0.08) / (0.93 - 0.08);
-    const raw = minRaiseAdd + t * Math.max(0, maxAdd - minRaiseAdd);
+  const snapTargets = useMemo(() => {
+    const list: { label: string; amount: number; pos: number }[] = [];
+    if (halfPotAdd > minRaiseAdd && halfPotAdd < maxAdd) {
+      list.push({ label: '1/2 POT', amount: halfPotAdd, pos: amountToPos(halfPotAdd) });
+    }
+    if (potRaiseAdd > minRaiseAdd && potRaiseAdd < maxAdd && potRaiseAdd !== halfPotAdd) {
+      list.push({ label: 'POT', amount: potRaiseAdd, pos: amountToPos(potRaiseAdd) });
+    }
+    return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [halfPotAdd, potRaiseAdd, minRaiseAdd, maxAdd]);
+
+  /**
+   * Converts slider position 0..1 to amount with magnetic snapping (+-4.5%) to 1/2 POT, POT, and ALL-IN.
+   */
+  const posToAmountWithSnap = (pos: number): { amount: number; snap: string | null } => {
+    const clamped = Math.max(0, Math.min(1, pos));
+    if (clamped >= 0.96) {
+      return { amount: maxAdd, snap: 'ALL-IN' };
+    }
+    for (const target of snapTargets) {
+      if (Math.abs(clamped - target.pos) <= 0.045) {
+        return { amount: target.amount, snap: target.label };
+      }
+    }
+    const linearT = Math.pow(clamped, 1 / SLIDER_CURVE);
+    const raw = minRaiseAdd + linearT * Math.max(0, maxAdd - minRaiseAdd);
     const step = state.settings.bigBlind >= 20 ? 10 : 5;
     const rounded = Math.round(raw / step) * step;
-    return Math.min(maxAdd, Math.max(minRaiseAdd, rounded));
+    return { amount: Math.min(maxAdd, Math.max(minRaiseAdd, rounded)), snap: null };
   };
 
   // Initialize Three.js 3D Table
@@ -166,9 +193,10 @@ export function TableView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync player's real 3D chip stack cluster
+  const previewVisible =
+    isMyTurn && (raisePanelOpen || (gestureActive && gestureMode !== 'none'));
   const remainingPreviewStack =
-    glideOpen && (glideMode === 'raise' || glideMode === 'base' || glideMode === 'allin')
+    previewVisible && (gestureMode === 'raise' || gestureMode === 'allin' || raisePanelOpen)
       ? Math.max(0, localPlayer.stack - selectedAddAmount)
       : localPlayer.stack;
 
@@ -210,8 +238,7 @@ export function TableView({
 
   // Reset UI on turn/street change
   useEffect(() => {
-    closeGlide();
-    setRaiseTrayOpen(false);
+    closeAllPreviews();
     if (state.street === 'idle') {
       table3dRef.current?.resetTableChips(0, localPlayer.stack);
     }
@@ -225,23 +252,82 @@ export function TableView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.activePlayerId, state.street, state.handNumber]);
 
-  const clearAllInCharge = () => {
-    if (allInChargeTimerRef.current !== null) {
-      window.clearTimeout(allInChargeTimerRef.current);
-      allInChargeTimerRef.current = null;
+  const stopAllInCharge = () => {
+    if (chargeRafRef.current !== null) {
+      cancelAnimationFrame(chargeRafRef.current);
+      chargeRafRef.current = null;
     }
-    setAllInCharged(false);
+    chargeStartRef.current = null;
+    setAllInChargePct(0);
+    table3dRef.current?.setAllInChargeTension(false);
   };
 
-  const closeGlide = () => {
-    clearAllInCharge();
-    setGlideOpen(false);
-    setGlideMode('none');
-    setGlideRatio(0);
+  /**
+   * Starts dramatic 0.6s ALL-IN "tame" charge (riser audio + camera zoom + progress gauge)
+   */
+  const startAllInCharge = () => {
+    if (chargeStartRef.current !== null) return;
+    chargeStartRef.current = performance.now();
+    sound.playAllInChargeRiser();
+    table3dRef.current?.setAllInChargeTension(true);
+
+    const step = (now: number) => {
+      if (chargeStartRef.current === null) return;
+      const pct = Math.min(100, ((now - chargeStartRef.current) / 580) * 100);
+      setAllInChargePct(pct);
+      if (pct < 100) {
+        chargeRafRef.current = requestAnimationFrame(step);
+      } else {
+        chargeRafRef.current = null;
+      }
+    };
+    chargeRafRef.current = requestAnimationFrame(step);
+  };
+
+  const closeAllPreviews = () => {
+    stopAllInCharge();
+    setRaisePanelOpen(false);
+    setGestureActive(false);
+    setGestureMode('none');
     setSelectedAddAmount(0);
-    setIsDraggingGlide(false);
+    setSnappedLabel(null);
+    lastSnapRef.current = null;
     table3dRef.current?.clearStaging();
     onHoverStaging(0);
+  };
+
+  const applySelectedAmount = (amt: number, snap: string | null) => {
+    const clamped = Math.min(maxAdd, Math.max(minRaiseAdd, amt));
+    const isAllIn = clamped >= maxAdd;
+
+    if (snap && snap !== lastSnapRef.current) {
+      sound.playSnapTick();
+    } else if (!snap && clamped !== selectedAddAmount) {
+      sound.playChipClick(0.45, Math.round(amountToPos(clamped) * 10));
+    }
+    lastSnapRef.current = snap;
+    setSnappedLabel(snap);
+    setSelectedAddAmount(clamped);
+    setGestureMode(isAllIn ? 'allin' : 'raise');
+    table3dRef.current?.setLiveGlidePreview(clamped, amountToPos(clamped));
+    onHoverStaging(clamped);
+
+    if (isAllIn) {
+      startAllInCharge();
+    } else {
+      stopAllInCharge();
+    }
+  };
+
+  const openRaisePanel = (initialAmt?: number) => {
+    if (!isMyTurn) return;
+    sound.unlock();
+    const amt = initialAmt ?? minRaiseAdd;
+    setRaisePanelOpen(true);
+    setGestureActive(false);
+    const snap =
+      amt >= maxAdd ? 'ALL-IN' : amt === potRaiseAdd ? 'POT' : amt === halfPotAdd ? '1/2 POT' : null;
+    applySelectedAmount(amt, snap);
   };
 
   const executeCheck = () => {
@@ -250,7 +336,7 @@ export function TableView({
     sound.playCheckKnock();
     table3dRef.current?.triggerCheckKnock();
     setShowGestureHint(false);
-    closeGlide();
+    closeAllPreviews();
     onAction(localPlayer.id, 'check');
   };
 
@@ -262,7 +348,7 @@ export function TableView({
     if (isAllIn) sound.playAllInImpact();
     else sound.playFeltGlide(false);
     setShowGestureHint(false);
-    closeGlide();
+    closeAllPreviews();
     onAction(localPlayer.id, isAllIn ? 'allin' : 'call');
   };
 
@@ -270,7 +356,7 @@ export function TableView({
     if (!isMyTurn) return;
     sound.unlock();
     sound.playFoldSlide();
-    closeGlide();
+    closeAllPreviews();
     onAction(localPlayer.id, 'fold');
   };
 
@@ -278,16 +364,16 @@ export function TableView({
     if (!isMyTurn) return;
     sound.unlock();
     setShowGestureHint(false);
-    if (addAmt <= 0 && canCheck) {
-      executeCheck();
-      return;
-    }
     const isAllIn = forceAllIn || addAmt >= localPlayer.stack;
     if (isAllIn) {
       table3dRef.current?.commitGlideToPot(localPlayer.stack, true);
       sound.playAllInImpact();
-      closeGlide();
+      closeAllPreviews();
       onAction(localPlayer.id, 'allin');
+      return;
+    }
+    if (addAmt <= 0 && canCheck) {
+      executeCheck();
       return;
     }
     if (addAmt === callAmount && callAmount > 0) {
@@ -296,7 +382,7 @@ export function TableView({
     }
     table3dRef.current?.commitGlideToPot(addAmt, false);
     sound.playFeltGlide(false);
-    closeGlide();
+    closeAllPreviews();
     onAction(
       localPlayer.id,
       state.currentBet === 0 ? 'bet' : 'raise',
@@ -304,98 +390,26 @@ export function TableView({
     );
   };
 
-  // Opens preview bar at a specific concrete preset amount (user confirms or fine-tunes)
-  const openPresetPreview = (addAmt: number) => {
-    if (!isMyTurn) return;
-    sound.unlock();
-    const clamped = Math.min(maxAdd, Math.max(minRaiseAdd, addAmt));
-    const isAllIn = clamped >= maxAdd;
-    const ratio = amountToRatio(clamped);
-    setRaiseTrayOpen(false);
-    setGlideOpen(true);
-    setIsDraggingGlide(false);
-    setGlideMode(isAllIn ? 'allin' : 'raise');
-    setGlideRatio(ratio);
-    setSelectedAddAmount(clamped);
-    setAllInCharged(isAllIn);
-    table3dRef.current?.setLiveGlidePreview(clamped, ratio);
-    sound.playChipClick(0.9);
-    onHoverStaging(clamped);
+  // Horizontal Online-Poker Slider Pointer Handling (exact 1-to-1 + magnetic snap)
+  const updateHorizontalSlider = (clientX: number) => {
+    if (!sliderTrackRef.current) return;
+    const rect = sliderTrackRef.current.getBoundingClientRect();
+    const pos = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const { amount, snap } = posToAmountWithSnap(pos);
+    applySelectedAmount(amount, snap);
   };
 
-  // Update unified vertical rail from drag delta or direct rail pointer Y
-  const updateGlideFromDelta = (dx: number, dy: number) => {
-    // Horizontal slide (> 65px) -> FOLD mode
-    if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.15) {
-      clearAllInCharge();
-      if (glideMode !== 'fold') sound.playChipClick(0.5);
-      setGlideMode('fold');
-      setSelectedAddAmount(0);
-      table3dRef.current?.clearStaging();
-      return;
-    }
-
-    // Pulled below start -> CANCEL
-    if (dy > 32) {
-      clearAllInCharge();
-      setGlideMode('cancel');
-      setGlideRatio(0);
-      setSelectedAddAmount(0);
-      table3dRef.current?.clearStaging();
-      return;
-    }
-
-    // Upward travel: 0..240px maps to 0..1 on the rail
-    const ratio = Math.max(0, Math.min(1, -dy / 230));
-    setGlideRatio(ratio);
-
-    if (ratio < 0.08) {
-      clearAllInCharge();
-      setGlideMode('base');
-      setSelectedAddAmount(callAmount);
-      table3dRef.current?.setLiveGlidePreview(callAmount, 0.05);
-      return;
-    }
-
-    if (ratio >= 0.93) {
-      setGlideMode('allin');
-      setSelectedAddAmount(maxAdd);
-      table3dRef.current?.setLiveGlidePreview(maxAdd, 1);
-      if (allInChargeTimerRef.current === null && !allInCharged) {
-        sound.playChipClick(1.2, 10);
-        allInChargeTimerRef.current = window.setTimeout(() => {
-          setAllInCharged(true);
-          sound.vibrate([20, 40, 35]);
-        }, 320);
-      }
-      return;
-    }
-
-    clearAllInCharge();
-    const amt = ratioToAmount(ratio);
-    if (amt !== selectedAddAmount) {
-      sound.playChipClick(0.6, Math.round(ratio * 12));
-    }
-    setGlideMode('raise');
-    setSelectedAddAmount(amt);
-    table3dRef.current?.setLiveGlidePreview(amt, ratio);
-    onHoverStaging(amt);
-  };
-
-  // Direct pointer interaction on the player's own 3D chip pile area
+  // Direct 3D Chip-Pile Gesture (Double-tap: CHECK/CALL, Hold+Slide Up: Raise/ALL-IN, Side: FOLD)
   const handleChipPadPointerDown = (e: React.PointerEvent) => {
     if (!isMyTurn) return;
     sound.unlock();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    pointerStartRef.current = { x: e.clientX, y: e.clientY, time: Date.now() };
-    setRaiseTrayOpen(false);
+    pointerStartRef.current = { x: e.clientX, y: e.clientY };
 
-    // Long-press (200ms) opens the unified Glide bar immediately at base (CALL / CHECK)
     holdTimerRef.current = window.setTimeout(() => {
-      setGlideOpen(true);
-      setIsDraggingGlide(true);
-      setGlideMode('base');
-      setGlideRatio(0);
+      setRaisePanelOpen(false);
+      setGestureActive(true);
+      setGestureMode('base');
       setSelectedAddAmount(callAmount);
       sound.playChipClick(0.8);
     }, 200);
@@ -407,18 +421,51 @@ export function TableView({
     const dy = e.clientY - pointerStartRef.current.y;
     const dist = Math.hypot(dx, dy);
 
-    if (!isDraggingGlide && dist > 14) {
+    if (!gestureActive && dist > 14) {
       if (holdTimerRef.current !== null) {
         window.clearTimeout(holdTimerRef.current);
         holdTimerRef.current = null;
       }
-      setGlideOpen(true);
-      setIsDraggingGlide(true);
+      setRaisePanelOpen(false);
+      setGestureActive(true);
+    }
+    if (!gestureActive && dist <= 14) return;
+
+    // Side slide -> FOLD
+    if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      stopAllInCharge();
+      if (gestureMode !== 'fold') sound.playSnapTick();
+      setGestureMode('fold');
+      setSelectedAddAmount(0);
+      setSnappedLabel(null);
+      table3dRef.current?.clearStaging();
+      return;
     }
 
-    if (isDraggingGlide || dist > 14) {
-      updateGlideFromDelta(dx, dy);
+    // Pulled below start -> CANCEL
+    if (dy > 32) {
+      stopAllInCharge();
+      setGestureMode('cancel');
+      setSelectedAddAmount(0);
+      setSnappedLabel(null);
+      table3dRef.current?.clearStaging();
+      return;
     }
+
+    // Upward slide: 0..220px maps cleanly to base -> [minRaiseAdd..maxAdd] with exact snapping
+    const rawUp = -dy;
+    if (rawUp < 22) {
+      stopAllInCharge();
+      setGestureMode('base');
+      setSelectedAddAmount(callAmount);
+      setSnappedLabel(null);
+      table3dRef.current?.setLiveGlidePreview(callAmount, 0.04);
+      return;
+    }
+
+    const pos = Math.max(0, Math.min(1, (rawUp - 22) / 210));
+    const { amount, snap } = posToAmountWithSnap(pos);
+    applySelectedAmount(amount, snap);
   };
 
   const handleChipPadPointerUp = () => {
@@ -430,26 +477,23 @@ export function TableView({
     pointerStartRef.current = null;
     if (!start || !isMyTurn) return;
 
-    if (isDraggingGlide) {
-      setIsDraggingGlide(false);
-      if (glideMode === 'fold') {
-        executeFold();
-      } else if (glideMode === 'cancel') {
-        closeGlide();
-      } else if (glideMode === 'base') {
+    if (gestureActive) {
+      if (gestureMode === 'fold') executeFold();
+      else if (gestureMode === 'cancel') closeAllPreviews();
+      else if (gestureMode === 'base') {
         if (callAmount > 0) executeCall();
         else executeCheck();
-      } else if (glideMode === 'allin') {
+      } else if (gestureMode === 'allin') {
         executeCommitAmount(maxAdd, true);
-      } else if (glideMode === 'raise') {
+      } else if (gestureMode === 'raise') {
         executeCommitAmount(selectedAddAmount, false);
       } else {
-        closeGlide();
+        closeAllPreviews();
       }
       return;
     }
 
-    // Crisp double-tap on the chip pile -> CHECK or CALL!
+    // Crisp double-tap on the chip pile -> CHECK or CALL
     const now = Date.now();
     if (now - lastTapTimeRef.current < 360) {
       lastTapTimeRef.current = 0;
@@ -457,30 +501,6 @@ export function TableView({
       else executeCheck();
     } else {
       lastTapTimeRef.current = now;
-    }
-  };
-
-  // Allow direct dragging on the vertical rail itself when opened via preset preview
-  const handleRailPointerMove = (e: React.PointerEvent) => {
-    if (e.buttons !== 1 || !railRef.current || !isMyTurn) return;
-    const rect = railRef.current.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
-    setGlideRatio(ratio);
-    if (ratio < 0.08) {
-      setGlideMode('base');
-      setSelectedAddAmount(callAmount);
-      table3dRef.current?.setLiveGlidePreview(callAmount, 0.05);
-    } else if (ratio >= 0.93) {
-      setGlideMode('allin');
-      setSelectedAddAmount(maxAdd);
-      setAllInCharged(true);
-      table3dRef.current?.setLiveGlidePreview(maxAdd, 1);
-    } else {
-      const amt = ratioToAmount(ratio);
-      setGlideMode('raise');
-      setSelectedAddAmount(amt);
-      setAllInCharged(false);
-      table3dRef.current?.setLiveGlidePreview(amt, ratio);
     }
   };
 
@@ -510,19 +530,13 @@ export function TableView({
   const getRoleBadge = (p: Player): string | null =>
     p.seatIndex === state.dealerSeatIndex ? 'D' : null;
 
-  // Derived breakdown for the raise/re-raise readout
+  const sliderPosPct = amountToPos(selectedAddAmount) * 100;
   const raiseExtra = Math.max(0, selectedAddAmount - callAmount);
   const newTotalStreetBet = localPlayer.bet + selectedAddAmount;
 
-  // Rail marker positions (percentages from bottom)
-  const markers = [
-    { label: `1/2 (${formatChips(halfPotAdd)})`, pct: amountToRatio(halfPotAdd) * 100 },
-    { label: `POT (${formatChips(potRaiseAdd)})`, pct: amountToRatio(potRaiseAdd) * 100 },
-  ];
-
   return (
     <div
-      className={`table-shell ${glideMode === 'allin' ? 'allin-charging' : ''} ${
+      className={`table-shell ${gestureMode === 'allin' && previewVisible ? 'allin-charging' : ''} ${
         state.settings.themeId === 'vegas-gold' ? 'theme-vegas' : ''
       }`}
     >
@@ -577,7 +591,7 @@ export function TableView({
         </div>
       )}
 
-      {/* Opponent Seat Plates + Clear In-Play Bet Tags (No ambiguous "B:"!) */}
+      {/* Opponent Seat Plates + In-Play Bet Tags */}
       <div className="seats-layer">
         {opponents.map((opp, idx) => {
           const pos = getSeatPos(idx, opponents.length);
@@ -614,28 +628,111 @@ export function TableView({
         })}
       </div>
 
-      {/* Prominent Center POT Display right below the 3D Pot Chips! */}
-      <button
-        className="center-pot-board"
-        onClick={() => setBoardOpen((v) => !v)}
-        data-testid="btn-pot-board"
-      >
-        <span className="center-pot-label">POT 総額</span>
-        <strong className="center-pot-amount tabular">{formatChips(totalPot)}</strong>
-        {state.pots.length > 1 && (
-          <div className="center-sidepots tabular">
-            {state.pots.map((p) => (
-              <span key={p.id}>
-                {p.label === 'Main Pot' ? 'Main' : p.label.replace('Side Pot ', 'S')}:{' '}
-                {formatChips(p.amount)}
-              </span>
-            ))}
-          </div>
-        )}
-      </button>
+      {/* Prominent Center POT Display (hidden temporarily while Finger-Safe Readout occupies center) */}
+      {!previewVisible && (
+        <button
+          className="center-pot-board"
+          onClick={() => setBoardOpen((v) => !v)}
+          data-testid="btn-pot-board"
+        >
+          <span className="center-pot-label">POT 総額</span>
+          <strong className="center-pot-amount tabular">{formatChips(totalPot)}</strong>
+          {state.pots.length > 1 && (
+            <div className="center-sidepots tabular">
+              {state.pots.map((p) => (
+                <span key={p.id}>
+                  {p.label === 'Main Pot' ? 'Main' : p.label.replace('Side Pot ', 'S')}:{' '}
+                  {formatChips(p.amount)}
+                </span>
+              ))}
+            </div>
+          )}
+        </button>
+      )}
 
-      {/* Player's Own Current Street Bet (clearly visible right below Bet Line) */}
-      {localPlayer.bet > 0 && state.street !== 'idle' && (
+      {/* FINGER-SAFE CENTER READOUT: Always high above the user's thumb so fingers NEVER block it! */}
+      {previewVisible && (
+        <div
+          className={`finger-safe-readout ${gestureMode}`}
+          data-testid="finger-safe-readout"
+        >
+          {gestureMode === 'fold' && (
+            <>
+              <div className="fs-title danger">FOLD（降りる）</div>
+              <div className="fs-sub">指を離すとフォールド確定</div>
+            </>
+          )}
+          {gestureMode === 'cancel' && (
+            <>
+              <div className="fs-title">キャンセル</div>
+              <div className="fs-sub">指を離すと操作を取り消します</div>
+            </>
+          )}
+          {gestureMode === 'base' && (
+            <>
+              <div className="fs-title">
+                {callAmount > 0 ? `CALL ${formatChips(callAmount)}` : 'CHECK'}
+              </div>
+              <div className="fs-sub">
+                このまま上へスライドでレイズ ／ 横でFOLD
+              </div>
+            </>
+          )}
+          {gestureMode === 'raise' && (
+            <>
+              <div className="fs-head-row">
+                <span className="fs-mode-tag">
+                  {callAmount > 0 ? '追加レイズ' : 'ベット額'}
+                </span>
+                {snappedLabel && <span className="fs-snap-badge">{snappedLabel} 吸着</span>}
+              </div>
+              <div className="fs-big-amount tabular">
+                {callAmount > 0
+                  ? `+${formatChips(raiseExtra)}`
+                  : formatChips(selectedAddAmount)}
+              </div>
+              <div className="fs-breakdown tabular">
+                {callAmount > 0 ? (
+                  <>
+                    コール {formatChips(callAmount)} + 追加 {formatChips(raiseExtra)} ＝{' '}
+                    <strong>今回計 {formatChips(selectedAddAmount)}</strong>
+                    {localPlayer.bet > 0 && `（場計 ${formatChips(newTotalStreetBet)}）`}
+                  </>
+                ) : (
+                  <>
+                    今回出す額: <strong>{formatChips(selectedAddAmount)}</strong>（POT {formatChips(totalPot)}）
+                  </>
+                )}
+              </div>
+            </>
+          )}
+          {gestureMode === 'allin' && (
+            <>
+              <div className="fs-head-row">
+                <span className="fs-mode-tag danger">ALL-IN</span>
+                <span className="fs-snap-badge danger">
+                  {allInChargePct >= 100 ? 'CHARGE MAX!' : 'CHARGING...'}
+                </span>
+              </div>
+              <div className="fs-big-amount danger tabular">{formatChips(maxAdd)}</div>
+              <div className="allin-charge-bar">
+                <div
+                  className="allin-charge-fill"
+                  style={{ width: `${Math.round(allInChargePct)}%` }}
+                />
+              </div>
+              <div className="fs-sub">
+                {gestureActive
+                  ? '指を離すと全チップ雪崩滑走！'
+                  : '下の確定ボタンで全チップ雪崩滑走！'}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Player's Own Current Street Bet */}
+      {localPlayer.bet > 0 && state.street !== 'idle' && !raisePanelOpen && (
         <div className="my-street-bet-tag tabular" data-testid="my-street-bet">
           あなたの場: {formatChips(localPlayer.bet)}
         </div>
@@ -654,17 +751,17 @@ export function TableView({
         </div>
       )}
 
-      {/* Interactive Direct Chip-Pile Touch Pad (Double-tap: CALL/CHECK, Hold+Slide: Raise/All-in/Fold) */}
-      {isMyTurn && (
+      {/* Direct Chip-Pile Touch Pad (active when Raise Panel is closed) */}
+      {isMyTurn && !raisePanelOpen && (
         <div
           className="chip-glide-pad"
           onPointerDown={handleChipPadPointerDown}
           onPointerMove={handleChipPadPointerMove}
           onPointerUp={handleChipPadPointerUp}
-          onPointerCancel={closeGlide}
+          onPointerCancel={closeAllPreviews}
           data-testid="chip-glide-pad"
         >
-          {showGestureHint && !glideOpen && (
+          {showGestureHint && !gestureActive && (
             <div className="glide-micro-hint">
               2回タップ: {callAmount > 0 ? `CALL ${formatChips(callAmount)}` : 'CHECK'} ／ 長押し上スライド: レイズ・ALL-IN ／ 横: FOLD
             </div>
@@ -672,200 +769,171 @@ export function TableView({
         </div>
       )}
 
-      {/* Unified Vertical Glide Slide Rail + Clear Amount Breakdown */}
-      {isMyTurn && glideOpen && (
-        <div className="glide-overlay" data-testid="glide-overlay">
-          {/* Amount & Breakdown Readout */}
-          <div className={`glide-readout ${glideMode}`}>
-            {glideMode === 'fold' && (
-              <>
-                <span className="readout-title">FOLD（降りる）</span>
-                <span className="readout-sub">離すとフォールド確定</span>
-              </>
-            )}
-            {glideMode === 'cancel' && (
-              <>
-                <span className="readout-title">キャンセル</span>
-                <span className="readout-sub">離すと操作を取り消します</span>
-              </>
-            )}
-            {glideMode === 'base' && (
-              <>
-                <span className="readout-title">
-                  {callAmount > 0 ? `CALL ${formatChips(callAmount)}` : 'CHECK'}
-                </span>
-                <span className="readout-sub">
-                  上へスライドでレイズ ／ 横スライドでFOLD
-                </span>
-              </>
-            )}
-            {glideMode === 'raise' && (
-              <>
-                <div className="readout-main-row">
-                  <span className="readout-label">
-                    {callAmount > 0 ? '追加レイズ' : 'ベット額'}
-                  </span>
-                  <strong className="readout-big tabular">
-                    {callAmount > 0
-                      ? `+${formatChips(raiseExtra)}`
-                      : formatChips(selectedAddAmount)}
-                  </strong>
-                </div>
-                <div className="readout-breakdown tabular">
-                  {callAmount > 0 ? (
-                    <>
-                      コール {formatChips(callAmount)} + 追加 {formatChips(raiseExtra)} ＝{' '}
-                      <strong>今回計 {formatChips(selectedAddAmount)}</strong>
-                      {localPlayer.bet > 0 && `（場計 ${formatChips(newTotalStreetBet)}）`}
-                    </>
-                  ) : (
-                    <>
-                      手元から出す額: <strong>{formatChips(selectedAddAmount)}</strong>
-                    </>
-                  )}
-                </div>
-              </>
-            )}
-            {glideMode === 'allin' && (
-              <>
-                <span className="readout-title allin-text">
-                  ALL-IN {formatChips(maxAdd)}
-                </span>
-                <span className="readout-sub">
-                  {allInCharged
-                    ? 'チャージ完了！離すと全チップ雪崩滑走'
-                    : 'ALL-IN チャージ中...'}
-                </span>
-              </>
-            )}
-
-            {/* Confirm / Cancel buttons shown when opened via preset (non-dragging preview) */}
-            {!isDraggingGlide && (
-              <div className="preview-confirm-row">
-                <button
-                  className="btn-sharp-gold"
-                  onClick={() => executeCommitAmount(selectedAddAmount, glideMode === 'allin')}
-                  data-testid="btn-confirm-preview"
-                >
-                  {glideMode === 'allin'
-                    ? `ALL-IN ${formatChips(maxAdd)} 確定`
-                    : `この額で確定（${formatChips(selectedAddAmount)}）`}
-                </button>
-                <button className="btn-secondary" onClick={closeGlide}>
-                  戻す
-                </button>
-              </div>
-            )}
+      {/* ONLINE-POKER-STYLE BOTTOM RAISE PANEL (Thumb-friendly controls, readout safely above!) */}
+      {isMyTurn && raisePanelOpen && (
+        <div className="poker-raise-panel" data-testid="poker-raise-panel">
+          {/* Row 1: Concrete Preset Buttons */}
+          <div className="preset-btn-row">
+            <button
+              className={selectedAddAmount === minRaiseAdd ? 'active' : ''}
+              onClick={() => applySelectedAmount(minRaiseAdd, null)}
+              data-testid="preset-min"
+            >
+              MIN ({formatChips(minRaiseAdd)})
+            </button>
+            <button
+              className={snappedLabel === '1/2 POT' ? 'active' : ''}
+              onClick={() => applySelectedAmount(halfPotAdd, '1/2 POT')}
+              data-testid="preset-half"
+            >
+              1/2 ({formatChips(halfPotAdd)})
+            </button>
+            <button
+              className={snappedLabel === 'POT' ? 'active' : ''}
+              onClick={() => applySelectedAmount(potRaiseAdd, 'POT')}
+              data-testid="preset-pot"
+            >
+              POT ({formatChips(potRaiseAdd)})
+            </button>
+            <button
+              className={`preset-allin ${gestureMode === 'allin' ? 'active' : ''}`}
+              onClick={() => applySelectedAmount(maxAdd, 'ALL-IN')}
+              data-testid="preset-allin"
+            >
+              ALL-IN
+            </button>
           </div>
 
-          {/* Vertical Slide Track with POT / 1/2 POT reference lines */}
-          <div
-            className="glide-track"
-            ref={railRef}
-            onPointerDown={handleRailPointerMove}
-            onPointerMove={handleRailPointerMove}
-          >
-            <div className="track-top-label">ALL-IN</div>
-            <div className="track-fill" style={{ height: `${Math.round(glideRatio * 100)}%` }} />
-            {markers.map((m) => (
-              <div
-                key={m.label}
-                className="track-marker"
-                style={{ bottom: `${Math.min(88, Math.max(14, m.pct))}%` }}
-              >
-                <span className="marker-line" />
-                <span className="marker-text tabular">{m.label}</span>
-              </div>
-            ))}
-            <div className="track-thumb" style={{ bottom: `${Math.round(glideRatio * 100)}%` }} />
-            <div className="track-bottom-label">
-              {callAmount > 0 ? `CALL ${formatChips(callAmount)}` : 'CHECK'}
+          {/* Row 2: [-] + Precision Magnetic Horizontal Slider + [+] */}
+          <div className="slider-control-row">
+            <button
+              className="step-btn"
+              onClick={() => applySelectedAmount(selectedAddAmount - betStep, null)}
+              aria-label="減額"
+            >
+              −
+            </button>
+
+            <div
+              className="h-slider-track"
+              ref={sliderTrackRef}
+              onPointerDown={(e) => {
+                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                updateHorizontalSlider(e.clientX);
+              }}
+              onPointerMove={(e) => {
+                if (e.buttons === 1) updateHorizontalSlider(e.clientX);
+              }}
+              data-testid="h-slider-track"
+            >
+              <div className="h-slider-fill" style={{ width: `${sliderPosPct}%` }} />
+              {snapTargets.map((m) => (
+                <div
+                  key={m.label}
+                  className={`h-slider-tick ${snappedLabel === m.label ? 'snapped' : ''}`}
+                  style={{ left: `${m.pos * 100}%` }}
+                >
+                  <span className="h-tick-line" />
+                  <span className="h-tick-label">{m.label === '1/2 POT' ? '1/2' : 'POT'}</span>
+                </div>
+              ))}
+              <div className="h-slider-thumb" style={{ left: `${sliderPosPct}%` }} />
+            </div>
+
+            <button
+              className="step-btn"
+              onClick={() => applySelectedAmount(selectedAddAmount + betStep, null)}
+              aria-label="増額"
+            >
+              ＋
+            </button>
+          </div>
+
+          {/* Row 3: Cancel + Explicit Confirm Commit */}
+          <div className="raise-confirm-row">
+            <button className="btn-secondary" onClick={closeAllPreviews}>
+              キャンセル
+            </button>
+            <button
+              className={gestureMode === 'allin' ? 'btn-allin-confirm' : 'btn-sharp-gold'}
+              onClick={() => executeCommitAmount(selectedAddAmount, gestureMode === 'allin')}
+              data-testid="btn-confirm-preview"
+            >
+              {gestureMode === 'allin'
+                ? `ALL-IN ${formatChips(maxAdd)} 確定`
+                : callAmount > 0
+                  ? `RAISE 確定（計 ${formatChips(selectedAddAmount)}）`
+                  : `BET 確定（${formatChips(selectedAddAmount)}）`}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Standard 3-Action Bottom Bar (hidden while Raise Panel is expanded) */}
+      {!raisePanelOpen && (
+        <footer className={`bottom-assist-bar ${isMyTurn ? 'my-turn' : ''}`}>
+          <div className="me-compact-stats">
+            <div className="me-label-row">
+              <span>{localPlayer.name}</span>
+              {localPlayer.seatIndex === state.dealerSeatIndex && (
+                <span className="dealer-badge">D</span>
+              )}
+            </div>
+            <div className="me-stack-val tabular" data-testid="my-stack">
+              {formatChips(remainingPreviewStack)}
             </div>
           </div>
-        </div>
-      )}
 
-      {/* Concrete Preset Strip (opens preview first, never fires blindly!) */}
-      {isMyTurn && raiseTrayOpen && (
-        <div className="raise-preset-strip" data-testid="raise-preset-strip">
-          <button onClick={() => openPresetPreview(minRaiseAdd)} data-testid="preset-min">
-            MIN ({formatChips(minRaiseAdd)})
-          </button>
-          <button onClick={() => openPresetPreview(halfPotAdd)} data-testid="preset-half">
-            1/2 ({formatChips(halfPotAdd)})
-          </button>
-          <button onClick={() => openPresetPreview(potRaiseAdd)} data-testid="preset-pot">
-            POT ({formatChips(potRaiseAdd)})
-          </button>
-          <button onClick={() => openPresetPreview(twoXAdd)} data-testid="preset-2x">
-            2x ({formatChips(twoXAdd)})
-          </button>
-        </div>
-      )}
-
-      {/* Bottom Assist Bar (48px solid) */}
-      <footer className={`bottom-assist-bar ${isMyTurn ? 'my-turn' : ''}`}>
-        <div className="me-compact-stats">
-          <div className="me-label-row">
-            <span>{localPlayer.name}</span>
-            {localPlayer.seatIndex === state.dealerSeatIndex && (
-              <span className="dealer-badge">D</span>
-            )}
-          </div>
-          <div className="me-stack-val tabular" data-testid="my-stack">
-            {formatChips(remainingPreviewStack)}
-          </div>
-        </div>
-
-        <div className="assist-actions">
-          <button
-            className="assist-btn assist-fold"
-            disabled={!isMyTurn}
-            onClick={executeFold}
-            data-testid="btn-fold"
-          >
-            FOLD
-          </button>
-
-          {callAmount > 0 ? (
+          <div className="assist-actions">
             <button
-              className="assist-btn assist-call"
+              className="assist-btn assist-fold"
               disabled={!isMyTurn}
-              onClick={executeCall}
-              data-testid="btn-call"
+              onClick={executeFold}
+              data-testid="btn-fold"
             >
-              CALL <span className="tabular">{formatChips(callAmount)}</span>
+              FOLD
             </button>
-          ) : (
+
+            {callAmount > 0 ? (
+              <button
+                className="assist-btn assist-call"
+                disabled={!isMyTurn}
+                onClick={executeCall}
+                data-testid="btn-call"
+              >
+                CALL <span className="tabular">{formatChips(callAmount)}</span>
+              </button>
+            ) : (
+              <button
+                className="assist-btn assist-check"
+                disabled={!canCheck}
+                onClick={executeCheck}
+                data-testid="btn-check"
+              >
+                CHECK
+              </button>
+            )}
+
             <button
-              className="assist-btn assist-check"
-              disabled={!canCheck}
-              onClick={executeCheck}
-              data-testid="btn-check"
+              className="assist-btn assist-raise"
+              disabled={!isMyTurn || localPlayer.stack <= callAmount}
+              onClick={() => openRaisePanel(minRaiseAdd)}
+              data-testid="btn-reraise-toggle"
             >
-              CHECK
+              {state.currentBet > 0 ? 'RAISE' : 'BET'}
             </button>
-          )}
 
-          <button
-            className={`assist-btn assist-raise ${raiseTrayOpen || glideOpen ? 'active' : ''}`}
-            disabled={!isMyTurn || localPlayer.stack <= callAmount}
-            onClick={() => setRaiseTrayOpen((v) => !v)}
-            data-testid="btn-reraise-toggle"
-          >
-            {state.currentBet > 0 ? 'RAISE' : 'BET'}
-          </button>
-
-          <button
-            className="assist-btn assist-allin"
-            disabled={!isMyTurn || localPlayer.stack <= 0}
-            onClick={() => openPresetPreview(maxAdd)}
-            data-testid="btn-allin"
-          >
-            ALL-IN
-          </button>
-        </div>
-      </footer>
+            <button
+              className="assist-btn assist-allin"
+              disabled={!isMyTurn || localPlayer.stack <= 0}
+              onClick={() => openRaisePanel(maxAdd)}
+              data-testid="btn-allin"
+            >
+              ALL-IN
+            </button>
+          </div>
+        </footer>
+      )}
 
       {/* Showdown Winner Selection Overlay */}
       {state.street === 'showdown' && (
