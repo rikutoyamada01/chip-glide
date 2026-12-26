@@ -428,8 +428,10 @@ export function TableView({
     const potSafeBottomY = h * 0.44 + TRACK_HEIGHT_PX + 48;
     const minY = Math.max(h * 0.68, potSafeBottomY);
     const maxY = h - 108;
+    const minX = Math.max(168, Math.round(w * 0.43));
+    const maxX = Math.max(minX, Math.min(w - 134, Math.round(w * 0.68)));
     return {
-      x: Math.max(108, Math.min(w - 138, x)),
+      x: Math.max(minX, Math.min(maxX, x)),
       y: Math.max(minY, Math.min(maxY, y)),
     };
   };
@@ -716,7 +718,7 @@ export function TableView({
           return (
             <div
               className="seat-anchor seat-anchor-me"
-              style={{ left: '17%', top: '61%' }}
+              style={{ left: '10px', top: '57.5%' }}
             >
               <button
                 type="button"

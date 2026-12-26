@@ -2841,6 +2841,15 @@ button:active:not(:disabled) {
 
 .seat-anchor-me {
   z-index: 11;
+  transform: translateY(-50%);
+  align-items: flex-start;
+}
+
+.chip-glide-pad {
+  left: 14%;
+  right: 12%;
+  top: 64%;
+  bottom: calc(60px + env(safe-area-inset-bottom));
 }
 
 .plate-stack-row {
