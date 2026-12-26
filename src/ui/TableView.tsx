@@ -72,6 +72,8 @@ export function TableView({
   const [gestureActive, setGestureActive] = useState(false);
   const [gestureOrigin, setGestureOrigin] = useState<{ x: number; y: number } | null>(null);
   const [leverOffset, setLeverOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  /** Continuous finger pull vector for organic slime oozing into left/bottom/up passages */
+  const [slimeVec, setSlimeVec] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [gestureMode, setGestureMode] = useState<GestureMode>('none');
   const [selectedAddAmount, setSelectedAddAmount] = useState(0);
   const [customInputText, setCustomInputText] = useState('');
@@ -438,6 +440,7 @@ export function TableView({
       setGestureActive(true);
       setGestureOrigin(computeSafeOrigin(startPos.x, startPos.y));
       setLeverOffset({ x: 0, y: 0 });
+      setSlimeVec({ x: 0, y: 0 });
       setGestureMode('base');
       setSelectedAddAmount(callAmount);
       sound.playUiTap();
@@ -461,54 +464,56 @@ export function TableView({
     }
     if (!gestureActive && dist <= 14) return;
 
-    // 1. Left branch -> FOLD (circle cursor snaps smoothly into left fold pad)
+    // 1. Left branch -> FOLD (slime oozes smoothly through left passage into fold circle!)
     if (dx < -38 && Math.abs(dy) < 55) {
       stopAllInCharge();
       if (gestureMode !== 'fold') sound.playSnapTick();
       setGestureMode('fold');
       setLeverOffset({ x: -78, y: 0 });
+      setSlimeVec({ x: -78, y: 0 });
       setSelectedAddAmount(0);
       setSnappedLabel(null);
       table3dRef.current?.clearStaging();
       return;
     }
 
-    // 2. Bottom branch -> CANCEL (circle cursor snaps smoothly into bottom cancel pad)
+    // 2. Bottom branch -> CANCEL (slime oozes smoothly through bottom passage into cancel node!)
     if (dy > 34 && Math.abs(dx) < 60) {
       stopAllInCharge();
       if (gestureMode !== 'cancel') sound.playUiTap();
       setGestureMode('cancel');
       setLeverOffset({ x: 0, y: 66 });
+      setSlimeVec({ x: 0, y: 66 });
       setSelectedAddAmount(0);
       setSnappedLabel(null);
       table3dRef.current?.clearStaging();
       return;
     }
 
-    // 3. Center hub -> CALL / CHECK (circle cursor follows subtle finger nudge inside hub)
+    // 3. Center hub -> CALL / CHECK (knob stays locked identically to center slot, while slime subtly oozes toward left/bottom passage!)
     const rawUp = -dy;
     if (rawUp < 24) {
       stopAllInCharge();
       setGestureMode('base');
-      setLeverOffset({
-        x: Math.max(-14, Math.min(14, dx * 0.4)),
-        y: Math.max(-14, Math.min(14, dy * 0.4)),
-      });
+      setLeverOffset({ x: 0, y: 0 });
+      // Slime leaks partway into whichever passage the finger is pulling toward
+      const leakX = dx < 0 ? Math.max(-42, dx * 0.95) : 0;
+      const leakY = dy > 0 ? Math.min(38, dy * 0.95) : Math.max(-24, dy * 0.85);
+      setSlimeVec({ x: leakX, y: leakY });
       setSelectedAddAmount(callAmount);
       setSnappedLabel(null);
       table3dRef.current?.setLiveGlidePreview(callAmount, 0.04);
       return;
     }
 
-    // 4. Vertical Raise Track -> single knob morphs from CIRCLE into precision BAR (and into ALL IN dome at top!)
+    // 4. Vertical Raise Track -> slime stretches up the track & morphs into precision bar / ALL IN dome!
     const pos = Math.max(0, Math.min(1, (rawUp - 24) / TRACK_HEIGHT_PX));
     const { amount, snap } = posToAmountWithSnap(pos);
     const snappedPos = amountToPos(amount);
     const isTopAllIn = amount >= maxAdd;
-    setLeverOffset({
-      x: 0,
-      y: isTopAllIn ? -(TRACK_HEIGHT_PX + 44) : -(26 + snappedPos * TRACK_HEIGHT_PX),
-    });
+    const targetY = isTopAllIn ? -(TRACK_HEIGHT_PX + 44) : -(26 + snappedPos * TRACK_HEIGHT_PX);
+    setLeverOffset({ x: 0, y: targetY });
+    setSlimeVec({ x: 0, y: targetY });
     applySelectedAmount(amount, snap);
   };
 
@@ -790,81 +795,184 @@ export function TableView({
         </div>
       )}
 
-      {/* UNIFIED SINGLE-KNOB MORPHING SHIFT-LEVER UI:
-          Subtle background slots + ONE living morphing knob that transforms between
-          Call Circle <-> Fold Circle <-> Cancel Capsule <-> Raise Bar <-> ALL IN Dome! */}
-      {isMyTurn && gestureActive && gestureOrigin && (
-        <div
-          className="lever-root"
-          style={{ left: gestureOrigin.x, top: gestureOrigin.y }}
-          data-testid="shift-lever-ui"
-        >
-          {/* Background Slot: ALL IN */}
-          <div
-            className={`lever-slot-allin ${gestureMode === 'allin' ? 'occupied' : ''}`}
-            style={{ bottom: TRACK_HEIGHT_PX + 24 }}
-          >
-            ALL IN
-          </div>
+      {/* SLIME-METABALL MORPHING SHIFT-LEVER UI:
+          Inline SVG Gooey filter makes liquid slime ooze through the left/bottom/top passages
+          and morph seamlessly between Call Circle <-> Fold Circle <-> Cancel Capsule <-> Raise Bar <-> ALL IN Dome! */}
+      {isMyTurn && gestureActive && gestureOrigin && (() => {
+        const slimeFill =
+          gestureMode === 'fold' || gestureMode === 'allin'
+            ? '#df4740'
+            : gestureMode === 'cancel'
+              ? '#5a7268'
+              : gestureMode === 'raise'
+                ? '#e2b954'
+                : '#239e62';
 
-          {/* Background Channel: Vertical Raise Track */}
-          <div className="lever-vtrack" style={{ height: TRACK_HEIGHT_PX }}>
+        // SVG local coordinate center: (130, 230)
+        const cx = 130;
+        const cy = 230;
+        const leftOoze = slimeVec.x < -2 ? Math.min(78, -slimeVec.x) : 0;
+        const bottomOoze = slimeVec.y > 2 ? Math.min(66, slimeVec.y) : 0;
+        const upOoze = slimeVec.y < -2 ? Math.min(TRACK_HEIGHT_PX + 44, -slimeVec.y) : 0;
+
+        return (
+          <div
+            className="lever-root"
+            style={{ left: gestureOrigin.x, top: gestureOrigin.y }}
+            data-testid="shift-lever-ui"
+          >
+            {/* Background Recessed Slots & Passages */}
             <div
-              className={`lever-vfill ${gestureMode === 'allin' ? 'danger' : ''}`}
+              className={`lever-slot-allin ${gestureMode === 'allin' ? 'occupied' : ''}`}
+              style={{ bottom: TRACK_HEIGHT_PX + 24 }}
+            >
+              ALL IN
+            </div>
+
+            <div className="lever-vtrack" style={{ height: TRACK_HEIGHT_PX }}>
+              {snapTargets.map((m) => (
+                <div
+                  key={m.label}
+                  className={`lever-tick ${snappedLabel === m.label ? 'snapped' : ''}`}
+                  style={{ bottom: `${m.pos * 100}%` }}
+                >
+                  <span className="lever-tick-line" />
+                  <span className="lever-tick-label tabular">
+                    ← {m.label} {formatChips(m.amount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="lever-left-arm" />
+            <div className={`lever-slot-fold ${gestureMode === 'fold' ? 'occupied' : ''}`}>
+              フォールド
+            </div>
+
+            <div className="lever-bottom-arm" />
+            <div className={`lever-slot-cancel ${gestureMode === 'cancel' ? 'occupied' : ''}`}>
+              キャンセル
+            </div>
+
+            <div className={`lever-slot-hub ${gestureMode === 'base' ? 'occupied' : ''}`}>
+              {callAmount > 0 ? 'コール' : 'チェック'}
+            </div>
+
+            {/* SVG GOOEY SLIME METABALL LAYER: fluidly oozes through passages! */}
+            <svg
+              className="slime-svg"
+              width="260"
+              height="330"
+              viewBox="0 0 260 330"
+              aria-hidden="true"
+            >
+              <defs>
+                <filter id="chip-glide-slime">
+                  <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur" />
+                  <feColorMatrix
+                    in="blur"
+                    mode="matrix"
+                    values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"
+                    result="goo"
+                  />
+                  <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+                </filter>
+              </defs>
+
+              <g filter="url(#chip-glide-slime)" fill={slimeFill} className="slime-group">
+                {/* Core slime pool anchored at Call hub (shrinks slightly as it flows out) */}
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={gestureMode === 'base' ? 30 : 21}
+                />
+
+                {/* Slime oozing through LEFT passage into Fold circle */}
+                {leftOoze > 0 && (
+                  <>
+                    <rect
+                      x={cx - leftOoze}
+                      y={cy - 9}
+                      width={leftOoze}
+                      height={18}
+                      rx={9}
+                    />
+                    <circle
+                      cx={cx - leftOoze}
+                      cy={cy}
+                      r={gestureMode === 'fold' ? 30 : 14 + (leftOoze / 78) * 14}
+                    />
+                  </>
+                )}
+
+                {/* Slime oozing through BOTTOM passage into Cancel capsule */}
+                {bottomOoze > 0 && (
+                  <>
+                    <rect
+                      x={cx - 9}
+                      y={cy}
+                      width={18}
+                      height={bottomOoze}
+                      rx={9}
+                    />
+                    <rect
+                      x={cx - (gestureMode === 'cancel' ? 40 : 18 + (bottomOoze / 66) * 18)}
+                      y={cy + bottomOoze - 18}
+                      width={gestureMode === 'cancel' ? 80 : 36 + (bottomOoze / 66) * 36}
+                      height={36}
+                      rx={18}
+                    />
+                  </>
+                )}
+
+                {/* Slime flowing UP vertical track -> morphing into Raise Bar or ALL IN Dome */}
+                {upOoze > 0 && (
+                  <>
+                    <rect
+                      x={cx - 12}
+                      y={cy - Math.min(upOoze, TRACK_HEIGHT_PX + 28)}
+                      width={24}
+                      height={Math.min(upOoze, TRACK_HEIGHT_PX + 28)}
+                      rx={12}
+                    />
+                    {gestureMode === 'allin' ? (
+                      <rect
+                        x={cx - 58}
+                        y={cy - (TRACK_HEIGHT_PX + 44) - 23}
+                        width={116}
+                        height={46}
+                        rx={23}
+                      />
+                    ) : (
+                      <rect
+                        x={cx - 27}
+                        y={cy - upOoze - 8}
+                        width={54}
+                        height={16}
+                        rx={8}
+                      />
+                    )}
+                  </>
+                )}
+              </g>
+            </svg>
+
+            {/* Crisp Non-Blurred Active Label Overlay sitting cleanly on top of the Slime */}
+            <div
+              className={`lever-active-label mode-${gestureMode}`}
               style={{
-                height: `${
-                  gestureMode === 'raise' || gestureMode === 'allin'
-                    ? Math.round(sliderPosPct)
-                    : 0
-                }%`,
+                transform: `translate(calc(-50% + ${leverOffset.x}px), calc(-50% + ${leverOffset.y}px))`,
               }}
-            />
-            {snapTargets.map((m) => (
-              <div
-                key={m.label}
-                className={`lever-tick ${snappedLabel === m.label ? 'snapped' : ''}`}
-                style={{ bottom: `${m.pos * 100}%` }}
-              >
-                <span className="lever-tick-line" />
-                <span className="lever-tick-label tabular">
-                  ← {m.label} {formatChips(m.amount)}
-                </span>
-              </div>
-            ))}
+              data-testid="lever-morph-knob"
+            >
+              {gestureMode === 'base' && (callAmount > 0 ? 'コール' : 'チェック')}
+              {gestureMode === 'fold' && 'フォールド'}
+              {gestureMode === 'cancel' && 'キャンセル'}
+              {gestureMode === 'allin' && 'ALL IN'}
+            </div>
           </div>
-
-          {/* Background Slot: Left Fold */}
-          <div className="lever-left-arm" />
-          <div className={`lever-slot-fold ${gestureMode === 'fold' ? 'occupied' : ''}`}>
-            フォールド
-          </div>
-
-          {/* Background Slot: Bottom Cancel */}
-          <div className="lever-bottom-arm" />
-          <div className={`lever-slot-cancel ${gestureMode === 'cancel' ? 'occupied' : ''}`}>
-            キャンセル
-          </div>
-
-          {/* Background Slot: Center Call/Check */}
-          <div className={`lever-slot-hub ${gestureMode === 'base' ? 'occupied' : ''}`}>
-            {callAmount > 0 ? 'コール' : 'チェック'}
-          </div>
-
-          {/* THE SINGLE LIVING MORPHING KNOB (the Call circle itself moves & morphs!) */}
-          <div
-            className={`lever-morph-knob mode-${gestureMode}`}
-            style={{
-              transform: `translate(calc(-50% + ${leverOffset.x}px), calc(-50% + ${leverOffset.y}px))`,
-            }}
-            data-testid="lever-morph-knob"
-          >
-            {gestureMode === 'base' && (callAmount > 0 ? 'コール' : 'チェック')}
-            {gestureMode === 'fold' && 'フォールド'}
-            {gestureMode === 'cancel' && 'キャンセル'}
-            {gestureMode === 'allin' && 'ALL IN'}
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Player's Own Stack + Street Bet centered right above their 3D chip pile */}
       {state.street !== 'idle' && !raisePanelOpen && !gestureActive && (

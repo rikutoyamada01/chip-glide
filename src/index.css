@@ -2632,3 +2632,58 @@ button:active:not(:disabled) {
   color: var(--ink-primary);
   font-size: 10px;
 }
+
+/* ==================== SVG SLIME METABALL MORPHING LAYER ==================== */
+.slime-svg {
+  position: absolute;
+  left: -130px;
+  top: -230px;
+  pointer-events: none;
+  z-index: 6;
+  overflow: visible;
+}
+
+.slime-group {
+  transition: fill 0.16s ease;
+}
+
+.slime-group circle,
+.slime-group rect {
+  transition:
+    r 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Crisp text label floating cleanly over the filled slime (never blurred by SVG filter) */
+.lever-active-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 9;
+  pointer-events: none;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lever-active-label.mode-allin {
+  font-size: 14px;
+  letter-spacing: 0.1em;
+}
+
+.lever-active-label.mode-fold {
+  font-size: 10px;
+}
+
+.lever-active-label.mode-raise {
+  width: 50px;
+  height: 12px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  background: transparent;
+}
