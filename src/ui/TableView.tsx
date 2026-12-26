@@ -656,40 +656,58 @@ export function TableView({
           className={`finger-safe-readout ${gestureMode}`}
           data-testid="finger-safe-readout"
         >
+          <div className="fs-top-meta tabular">
+            <span className="fs-mode-tag-inline">
+              {gestureMode === 'fold'
+                ? 'FOLD（降りる）'
+                : gestureMode === 'cancel'
+                  ? 'キャンセル'
+                  : gestureMode === 'base'
+                    ? callAmount > 0
+                      ? 'CALL'
+                      : 'CHECK'
+                    : gestureMode === 'allin'
+                      ? 'ALL-IN'
+                      : callAmount > 0
+                        ? '追加レイズ'
+                        : 'ベット額'}
+            </span>
+            <span className="fs-remaining-stack">
+              残り持ち: <strong>{formatChips(remainingPreviewStack)}</strong>
+            </span>
+          </div>
+
           {gestureMode === 'fold' && (
             <>
-              <div className="fs-title danger">FOLD（降りる）</div>
-              <div className="fs-sub">指を離すとフォールド確定</div>
+              <div className="fs-title danger">←→ 離すと FOLD 確定</div>
+              <div className="fs-sub">中央に戻すとキャンセルできます</div>
             </>
           )}
           {gestureMode === 'cancel' && (
             <>
-              <div className="fs-title">キャンセル</div>
-              <div className="fs-sub">指を離すと操作を取り消します</div>
+              <div className="fs-title">↓ 離すとキャンセル</div>
+              <div className="fs-sub">上へスライドするとレイズ額を選べます</div>
             </>
           )}
           {gestureMode === 'base' && (
             <>
-              <div className="fs-title">
+              <div className="fs-big-amount tabular">
                 {callAmount > 0 ? `CALL ${formatChips(callAmount)}` : 'CHECK'}
               </div>
               <div className="fs-sub">
-                このまま上へスライドでレイズ ／ 横でFOLD
+                このまま離すと確定 ／ 上へスライドでレイズ
               </div>
             </>
           )}
           {gestureMode === 'raise' && (
             <>
-              <div className="fs-head-row">
-                <span className="fs-mode-tag">
-                  {callAmount > 0 ? '追加レイズ' : 'ベット額'}
-                </span>
+              <div className="fs-amount-line">
+                <div className="fs-big-amount tabular">
+                  {callAmount > 0
+                    ? `+${formatChips(raiseExtra)}`
+                    : formatChips(selectedAddAmount)}
+                </div>
                 {snappedLabel && <span className="fs-snap-badge">{snappedLabel} 吸着</span>}
-              </div>
-              <div className="fs-big-amount tabular">
-                {callAmount > 0
-                  ? `+${formatChips(raiseExtra)}`
-                  : formatChips(selectedAddAmount)}
               </div>
               <div className="fs-breakdown tabular">
                 {callAmount > 0 ? (
@@ -708,33 +726,85 @@ export function TableView({
           )}
           {gestureMode === 'allin' && (
             <>
-              <div className="fs-head-row">
-                <span className="fs-mode-tag danger">ALL-IN</span>
+              <div className="fs-amount-line">
+                <div className="fs-big-amount danger tabular">{formatChips(maxAdd)}</div>
                 <span className="fs-snap-badge danger">
                   {allInChargePct >= 100 ? 'CHARGE MAX!' : 'CHARGING...'}
                 </span>
               </div>
-              <div className="fs-big-amount danger tabular">{formatChips(maxAdd)}</div>
               <div className="allin-charge-bar">
                 <div
                   className="allin-charge-fill"
                   style={{ width: `${Math.round(allInChargePct)}%` }}
                 />
               </div>
-              <div className="fs-sub">
-                {gestureActive
-                  ? '指を離すと全チップ雪崩滑走！'
-                  : '下の確定ボタンで全チップ雪崩滑走！'}
-              </div>
             </>
+          )}
+
+          {/* Finger-safe live visual gauge with exact 1/2 POT / POT / ALL-IN ticks (visible during slide too!) */}
+          {(gestureMode === 'base' || gestureMode === 'raise' || gestureMode === 'allin') && (
+            <div className="fs-gauge-wrap">
+              <div className="fs-gauge-track">
+                <div
+                  className={`fs-gauge-fill ${gestureMode === 'allin' ? 'danger' : ''}`}
+                  style={{
+                    width: `${
+                      gestureMode === 'base' ? 0 : Math.round(sliderPosPct)
+                    }%`,
+                  }}
+                />
+                {snapTargets.map((m) => (
+                  <div
+                    key={m.label}
+                    className={`fs-gauge-tick ${snappedLabel === m.label ? 'snapped' : ''}`}
+                    style={{ left: `${m.pos * 100}%` }}
+                  >
+                    <span className="fs-tick-bar" />
+                    <span className="fs-tick-text">
+                      {m.label === '1/2 POT' ? '1/2' : 'POT'}
+                    </span>
+                  </div>
+                ))}
+                <div
+                  className={`fs-gauge-thumb ${gestureMode === 'allin' ? 'danger' : ''}`}
+                  style={{
+                    left: `${
+                      gestureMode === 'base' ? 0 : Math.round(sliderPosPct)
+                    }%`,
+                  }}
+                />
+              </div>
+              <div className="fs-gauge-ends tabular">
+                <span>{callAmount > 0 ? `CALL ${formatChips(callAmount)}` : `MIN ${formatChips(minRaiseAdd)}`}</span>
+                <span>ALL-IN {formatChips(maxAdd)}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Explicit Direction Guide during hold-slide so Cancel & Fold are 100% obvious */}
+          {gestureActive && (
+            <div className="fs-compass">
+              <span className={gestureMode === 'fold' ? 'active-danger' : ''}>←→ 横: FOLD</span>
+              <span className={gestureMode === 'cancel' ? 'active-cancel' : ''}>↓ 下: キャンセル</span>
+              <span className={gestureMode === 'raise' || gestureMode === 'allin' ? 'active-gold' : ''}>
+                ↑ 上: レイズ/ALL-IN
+              </span>
+            </div>
           )}
         </div>
       )}
 
-      {/* Player's Own Current Street Bet */}
-      {localPlayer.bet > 0 && state.street !== 'idle' && !raisePanelOpen && (
-        <div className="my-street-bet-tag tabular" data-testid="my-street-bet">
-          あなたの場: {formatChips(localPlayer.bet)}
+      {/* Player's Own Stack + Current Street Bet centered right above their 3D chip pile */}
+      {state.street !== 'idle' && !raisePanelOpen && (
+        <div className="my-center-stack-hud tabular" data-testid="my-center-stack">
+          <span className="my-center-stack-val">
+            持ちチップ <strong>{formatChips(remainingPreviewStack)}</strong>
+          </span>
+          {localPlayer.bet > 0 && (
+            <span className="my-center-bet-val" data-testid="my-street-bet">
+              あなたの場 {formatChips(localPlayer.bet)}
+            </span>
+          )}
         </div>
       )}
 

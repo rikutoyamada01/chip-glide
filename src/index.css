@@ -1670,3 +1670,174 @@ body,
   letter-spacing: 0.04em;
   cursor: pointer;
 }
+
+/* ==================== FINGER-SAFE GAUGE, STACK HUD & COMPASS GUIDE ==================== */
+.fs-top-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.fs-mode-tag-inline {
+  font-weight: 800;
+  color: var(--accent-gold);
+}
+
+.fs-remaining-stack strong {
+  color: var(--ink-primary);
+  font-size: 13px;
+}
+
+.fs-amount-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fs-gauge-wrap {
+  margin-top: 6px;
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fs-gauge-track {
+  position: relative;
+  width: 100%;
+  height: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-hairline);
+  border-radius: 2px;
+}
+
+.fs-gauge-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--accent-gold);
+}
+
+.fs-gauge-fill.danger {
+  background: var(--accent-danger);
+}
+
+.fs-gauge-tick {
+  position: absolute;
+  top: -15px;
+  bottom: 0;
+  transform: translateX(-50%);
+}
+
+.fs-tick-bar {
+  position: absolute;
+  left: 50%;
+  top: 15px;
+  width: 2px;
+  height: 10px;
+  transform: translateX(-50%);
+  background: var(--ink-primary);
+}
+
+.fs-tick-text {
+  position: relative;
+  display: block;
+  line-height: 1;
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.fs-gauge-tick.snapped .fs-tick-text {
+  color: var(--accent-gold);
+}
+
+.fs-gauge-tick.snapped .fs-tick-bar {
+  background: var(--accent-gold);
+  height: 12px;
+  top: 14px;
+}
+
+.fs-gauge-thumb {
+  position: absolute;
+  top: -3px;
+  width: 10px;
+  height: 14px;
+  transform: translateX(-50%);
+  background: var(--ink-primary);
+  border: 1px solid var(--surface-0);
+  border-radius: 2px;
+}
+
+.fs-gauge-thumb.danger {
+  background: var(--accent-danger);
+}
+
+.fs-gauge-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.fs-compass {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-hairline);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.fs-compass .active-danger {
+  color: #f3958f;
+}
+
+.fs-compass .active-cancel {
+  color: var(--ink-primary);
+}
+
+.fs-compass .active-gold {
+  color: var(--accent-gold);
+}
+
+/* Player's own stack + street bet centered clearly above their 3D chips */
+.my-center-stack-hud {
+  position: absolute;
+  top: 56%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-0);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius);
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.my-center-stack-val strong {
+  color: var(--ink-primary);
+  font-size: 14px;
+}
+
+.my-center-bet-val {
+  color: var(--accent-gold);
+  font-weight: 800;
+  padding-left: 8px;
+  border-left: 1px solid var(--border-hairline);
+}
