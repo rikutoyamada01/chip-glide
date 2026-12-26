@@ -12,71 +12,27 @@ export const GROUP_POT = 0;
 export const GROUP_STAGING = 1;
 export const GROUP_RACK = 2;
 
-export interface RackColumnSpec {
-  denomIdx: number;
-  value: number;
-  x: number;
-  z: number;
-}
-
-/**
- * 4 real 3D clay chip stacks positioned in front of the player (flat-on-table ergonomics)
- */
-export const RACK_COLUMNS: RackColumnSpec[] = [
-  { denomIdx: 1, value: 5, x: -0.78, z: 1.92 },
-  { denomIdx: 2, value: 25, x: -0.26, z: 1.98 },
-  { denomIdx: 3, value: 100, x: 0.26, z: 1.98 },
-  { denomIdx: 4, value: 500, x: 0.78, z: 1.92 },
-];
-
 export interface PokerTable3DCallbacks {
   onChipImpact?: (energy: number) => void;
-  onRackChipTap?: (denomIdx: number, value: number) => void;
-  onSwipeGlide?: () => void;
-  onSwipeClear?: () => void;
-  onDoubleTapCheck?: () => void;
 }
 
 /**
- * Computes realistic stack counts across the 4 physical rack denominations
- * so the player's 3D stacks visually shrink as they bet and grow when they win.
+ * Natural clustered positions for a player's own 3D chip stacks (one unified casino pile)
  */
-function distributeStackToRack(amount: number): number[] {
-  const counts = [0, 0, 0, 0]; // [5, 25, 100, 500]
-  let rem = Math.max(0, Math.floor(amount));
-  if (rem === 0) return counts;
-
-  // Allocate a natural home-game mix so all affordable columns have realistic height
-  const reserveTargets = [
-    { col: 0, val: 5, max: 10 },
-    { col: 1, val: 25, max: 8 },
-    { col: 2, val: 100, max: 8 },
-  ];
-  for (const r of reserveTargets) {
-    while (rem >= r.val * 2 && counts[r.col] < r.max) {
-      counts[r.col]++;
-      rem -= r.val;
-    }
-  }
-  // Remainder goes top-down into 500 -> 100 -> 25 -> 5
-  const vals = [5, 25, 100, 500];
-  for (let i = 3; i >= 0; i--) {
-    const add = Math.floor(rem / vals[i]);
-    if (add > 0) {
-      counts[i] += add;
-      rem -= add * vals[i];
-    }
-  }
-  // Visual cap per stack column to keep 3D height crisp and readable
-  return counts.map((c) => Math.min(c, 14));
-}
+const PLAYER_CLUSTER_SLOTS = [
+  { x: -0.44, z: 1.98 },
+  { x: 0.0, z: 2.08 },
+  { x: 0.44, z: 1.98 },
+  { x: -0.22, z: 1.66 },
+  { x: 0.22, z: 1.66 },
+];
 
 /**
  * Ultra-lightweight Three.js 3D Poker Table Renderer
- * - Real 3D player chip stacks (GROUP_RACK) directly touchable via Raycaster
+ * - Renders the player's own chips as one cohesive 3D casino stack cluster (GROUP_RACK)
+ * - Live sliding preview stack (GROUP_STAGING) moves forward as the user drags up
  * - Single InstancedMesh for up to 256 clay chips (1 draw call)
- * - Zero-copy reads from C/WASM shared memory
- * - On-demand rendering loop: sleeps completely when chips are settled
+ * - Zero-copy reads from C/WASM shared memory + on-demand sleep loop
  */
 export class PokerTable3D {
   private container: HTMLElement;
@@ -102,13 +58,6 @@ export class PokerTable3D {
   private dummy = new THREE.Object3D();
   private tempColor = new THREE.Color();
   private denomColors = CHIP_DENOMS.map((d) => new THREE.Color(d.baseHex));
-
-  // Direct 3D touch / raycasting state
-  private raycaster = new THREE.Raycaster();
-  private tablePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  private pointerDownPos: { x: number; y: number } | null = null;
-  private pointerDownWorld = new THREE.Vector3();
-  private lastFeltTapTime = 0;
   private lastRackStack = -1;
 
   constructor(container: HTMLElement, callbacks: PokerTable3DCallbacks = {}) {
@@ -116,7 +65,6 @@ export class PokerTable3D {
     this.callbacks = callbacks;
     this.physics = new ChipPhysicsBridge();
 
-    // Renderer with iOS DPR <= 2 clamp
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: false,
@@ -128,19 +76,16 @@ export class PokerTable3D {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
-    this.renderer.domElement.style.touchAction = 'none';
     container.appendChild(this.renderer.domElement);
 
-    // Scene & First-Person Flat-on-Table Camera (framed to show pot + bet line + real 3D player stacks)
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#071d14');
 
     const aspect = (container.clientWidth || 390) / (container.clientHeight || 844);
     this.camera = new THREE.PerspectiveCamera(44, aspect, 0.1, 30);
     this.camera.position.copy(this.baseCamPos);
-    this.camera.lookAt(0, 0, 0.48);
+    this.camera.lookAt(0, 0, 0.45);
 
-    // Overhead casino lighting so clay chips & stripes pop clearly
     const hemi = new THREE.HemisphereLight('#ffffff', '#1b4332', 1.5);
     this.scene.add(hemi);
 
@@ -183,34 +128,20 @@ export class PokerTable3D {
     railMesh.position.y = 0.04;
     this.scene.add(railMesh);
 
-    // Sharp Gold Bet Line (Commit boundary at z = 0.52)
+    // Sharp Gold Bet Line (Commit boundary at z = 0.56)
     const lineGeo = new THREE.PlaneGeometry(3.5, 0.022);
     lineGeo.rotateX(-Math.PI / 2);
     const lineMat = new THREE.MeshBasicMaterial({
-      color: '#e5b94c',
+      color: '#d9ae43',
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.65,
     });
     const betLine = new THREE.Mesh(lineGeo, lineMat);
-    betLine.position.set(0, 0.004, 0.52);
+    betLine.position.set(0, 0.004, 0.56);
     this.scene.add(betLine);
 
-    // Subtle felt base rings under the 4 player chip stack columns
-    const padGeo = new THREE.RingGeometry(0.22, 0.255, 28);
-    padGeo.rotateX(-Math.PI / 2);
-    const padMat = new THREE.MeshBasicMaterial({
-      color: '#e5b94c',
-      transparent: true,
-      opacity: 0.28,
-    });
-    for (const col of RACK_COLUMNS) {
-      const pad = new THREE.Mesh(padGeo, padMat);
-      pad.position.set(col.x, 0.003, col.z);
-      this.scene.add(pad);
-    }
-
     // Single InstancedMesh for all poker chips (1 draw call!)
-    const chipGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.05, 24);
+    const chipGeo = new THREE.CylinderGeometry(0.205, 0.205, 0.048, 24);
     const chipMat = new THREE.MeshStandardMaterial({
       map: createClayChipTexture(),
       roughness: 0.42,
@@ -234,7 +165,7 @@ export class PokerTable3D {
     const ringGeo = new THREE.RingGeometry(0.18, 0.28, 36);
     ringGeo.rotateX(-Math.PI / 2);
     this.shockwaveMat = new THREE.MeshBasicMaterial({
-      color: '#e5b94c',
+      color: '#d9ae43',
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
@@ -242,10 +173,6 @@ export class PokerTable3D {
     this.shockwaveMesh = new THREE.Mesh(ringGeo, this.shockwaveMat);
     this.shockwaveMesh.position.set(0, 0.008, 0.1);
     this.scene.add(this.shockwaveMesh);
-
-    // Bind direct 3D pointer interaction on the canvas
-    this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
-    this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
 
     // iOS Safari WebGL context loss resilience
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
@@ -282,7 +209,7 @@ export class PokerTable3D {
   }
 
   /**
-   * Renders the player's real 3D clay chip stacks in front of them (GROUP_RACK).
+   * Renders the player's own chips as one natural casino stack cluster (GROUP_RACK).
    */
   public syncMyChipStacks(availableStack: number): void {
     if (!this.physics.isReady()) return;
@@ -290,51 +217,46 @@ export class PokerTable3D {
     this.lastRackStack = availableStack;
 
     this.physics.clearGroup(GROUP_RACK);
-    const counts = distributeStackToRack(availableStack);
-
-    RACK_COLUMNS.forEach((col, colIdx) => {
-      const n = counts[colIdx];
-      for (let h = 0; h < n; h++) {
-        // Tiny organic stack jitter so it looks like real hand-stacked clay chips
-        const jx = ((h * 17 + colIdx * 7) % 5 - 2) * 0.004;
-        const jz = ((h * 13 + colIdx * 11) % 5 - 2) * 0.004;
+    if (availableStack > 0) {
+      const denoms = decomposeToChipDenoms(availableStack, 42);
+      denoms.forEach((denomIdx, idx) => {
+        const slot = PLAYER_CLUSTER_SLOTS[idx % PLAYER_CLUSTER_SLOTS.length];
+        const layer = Math.floor(idx / PLAYER_CLUSTER_SLOTS.length);
+        const jx = ((idx * 13) % 5 - 2) * 0.005;
+        const jz = ((idx * 17) % 5 - 2) * 0.005;
         this.physics.spawnChip(
-          col.x + jx,
-          0.025 + h * 0.044,
-          col.z + jz,
-          col.denomIdx,
+          slot.x + jx,
+          0.024 + layer * 0.044,
+          slot.z + jz,
+          denomIdx,
           GROUP_RACK
         );
-      }
-    });
+      });
+    }
 
     this.syncInstancesFromWasm();
     this.renderSingleFrame();
   }
 
   /**
-   * Launches a single clay chip from its 3D rack column onto the staging stack (Zone 2).
+   * Updates the live 3D sliding preview stack as the player slides up/down.
+   * progress01: 0 (near player) -> 1 (past bet line, all-in!)
    */
-  public dropStagingChip(denomIdx: number, stackIndex: number): void {
+  public setLiveGlidePreview(amount: number, progress01: number): void {
     if (!this.physics.isReady()) return;
-    const rackCol = RACK_COLUMNS.find((c) => c.denomIdx === denomIdx) ?? RACK_COLUMNS[2];
-    const stageCol = Math.floor(stackIndex / 8);
-    const tx = -0.24 + stageCol * 0.44 + (Math.random() - 0.5) * 0.03;
-    const tz = 1.02 + (Math.random() - 0.5) * 0.04;
-    const dx = tx - rackCol.x;
-    const dz = tz - rackCol.z;
-
-    this.physics.launchChip(
-      rackCol.x,
-      0.42,
-      rackCol.z,
-      dx * 3.1,
-      1.35,
-      dz * 3.1,
-      denomIdx,
-      GROUP_STAGING
-    );
-    this.wakeAndRender();
+    this.physics.clearGroup(GROUP_STAGING);
+    if (amount > 0) {
+      const denoms = decomposeToChipDenoms(amount, 18);
+      const baseZ = 1.28 - Math.min(1, Math.max(0, progress01)) * 0.92;
+      denoms.forEach((denomIdx, idx) => {
+        const col = Math.floor(idx / 9);
+        const row = idx % 9;
+        const x = (col === 0 ? -0.16 : 0.24) + ((idx % 3) - 1) * 0.006;
+        this.physics.spawnChip(x, 0.024 + row * 0.044, baseZ, denomIdx, GROUP_STAGING);
+      });
+    }
+    this.syncInstancesFromWasm();
+    this.renderSingleFrame();
   }
 
   public clearStaging(): void {
@@ -344,27 +266,40 @@ export class PokerTable3D {
   }
 
   /**
-   * Glides all staged chips across the Bet Line into the central Pot!
+   * Glides staged (or auto-spawned) chips into the central Pot!
    */
-  public commitGlideToPot(isAllIn = false): void {
+  public commitGlideToPot(amount: number, isAllIn = false): void {
     if (!this.physics.isReady()) return;
     if (isAllIn) {
-      this.hitstopRemainingMs = 80;
-      this.shakeIntensity = 0.085;
-      this.triggerRipple('#e8453c', 0, -0.1);
-      // Push all remaining 3D rack stacks forward into the pot as an avalanche!
-      this.physics.glideGroupTo(GROUP_RACK, GROUP_POT, 0, -0.15, 4.2, true);
+      this.hitstopRemainingMs = 85;
+      this.shakeIntensity = 0.09;
+      this.triggerRipple('#c83e37', 0, -0.2);
+      this.physics.glideGroupTo(GROUP_RACK, GROUP_POT, 0, -0.25, 4.2, true);
       this.lastRackStack = 0;
     } else {
+      // Ensure chips exist in staging if committed via quick button/double-tap
+      this.physics.clearGroup(GROUP_STAGING);
+      const denoms = decomposeToChipDenoms(amount, 12);
+      denoms.forEach((d, idx) => {
+        const col = Math.floor(idx / 6);
+        const row = idx % 6;
+        this.physics.spawnChip(
+          (col - 0.5) * 0.35,
+          0.024 + row * 0.044,
+          1.2,
+          d,
+          GROUP_STAGING
+        );
+      });
       this.shakeIntensity = 0.018;
-      this.triggerRipple('#e5b94c', 0, 0.25);
+      this.triggerRipple('#d9ae43', 0, 0.15);
     }
     this.physics.glideGroupTo(
       GROUP_STAGING,
       GROUP_POT,
       0,
-      -0.18,
-      isAllIn ? 4.4 : 3.2,
+      -0.28,
+      isAllIn ? 4.4 : 3.3,
       isAllIn
     );
     this.wakeAndRender();
@@ -372,10 +307,10 @@ export class PokerTable3D {
 
   public tossOpponentChipsToPot(amount: number, fromX: number, fromZ: number, isAllIn = false): void {
     if (!this.physics.isReady()) return;
-    const denoms = decomposeToChipDenoms(amount, isAllIn ? 20 : 8);
+    const denoms = decomposeToChipDenoms(amount, isAllIn ? 18 : 8);
     denoms.forEach((d, idx) => {
-      const dx = -fromX + (Math.random() - 0.5) * 0.55;
-      const dz = -0.25 - fromZ + (Math.random() - 0.5) * 0.45;
+      const dx = -fromX + (Math.random() - 0.5) * 0.5;
+      const dz = -0.32 - fromZ + (Math.random() - 0.5) * 0.4;
       this.physics.launchChip(
         fromX,
         0.18 + idx * 0.03,
@@ -388,22 +323,22 @@ export class PokerTable3D {
       );
     });
     if (isAllIn) {
-      this.hitstopRemainingMs = 80;
+      this.hitstopRemainingMs = 85;
       this.shakeIntensity = 0.09;
-      this.triggerRipple('#e8453c', 0, -0.18);
+      this.triggerRipple('#c83e37', 0, -0.25);
     }
     this.wakeAndRender();
   }
 
   public triggerCheckKnock(): void {
     this.shakeIntensity = 0.014;
-    this.triggerRipple('#e5b94c', 0, 0.95);
+    this.triggerRipple('#d9ae43', 0, 1.0);
     this.wakeAndRender();
   }
 
   public sweepPotToSeat(targetX: number, targetZ: number): void {
     this.physics.glideGroupTo(GROUP_POT, GROUP_POT, targetX, targetZ, 3.6, false);
-    this.triggerRipple('#2ee58e', targetX, targetZ);
+    this.triggerRipple('#34c77b', targetX, targetZ);
     this.wakeAndRender();
     window.setTimeout(() => {
       this.physics.clearGroup(GROUP_POT);
@@ -416,14 +351,14 @@ export class PokerTable3D {
     this.physics.reset();
     this.lastRackStack = -1;
     if (potAmount > 0) {
-      const denoms = decomposeToChipDenoms(potAmount, 18);
+      const denoms = decomposeToChipDenoms(potAmount, 16);
       denoms.forEach((d, i) => {
         const col = Math.floor(i / 8);
         const row = i % 8;
         this.physics.spawnChip(
-          -0.25 + col * 0.42,
-          0.025 + row * 0.044,
-          -0.28 + (col % 2) * 0.25,
+          -0.2 + col * 0.4,
+          0.024 + row * 0.044,
+          -0.38 + (col % 2) * 0.22,
           d,
           GROUP_POT
         );
@@ -431,76 +366,6 @@ export class PokerTable3D {
     }
     this.syncMyChipStacks(myStack);
   }
-
-  /**
-   * Converts screen pointer coordinates to a point on the 3D felt plane (y = 0)
-   */
-  private screenToTablePlane(clientX: number, clientY: number, out: THREE.Vector3): boolean {
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
-    this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
-    return this.raycaster.ray.intersectPlane(this.tablePlane, out) !== null;
-  }
-
-  private findHitRackColumn(worldPoint: THREE.Vector3): RackColumnSpec | null {
-    // Hit radius around each 3D chip stack for flat-on-table tapping
-    let best: RackColumnSpec | null = null;
-    let bestDist = 0.42;
-    for (const col of RACK_COLUMNS) {
-      const dx = worldPoint.x - col.x;
-      const dz = worldPoint.z - col.z;
-      const dist = Math.hypot(dx, dz * 0.72); // Vertical tolerance for tall stacks
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = col;
-      }
-    }
-    return best;
-  }
-
-  private handlePointerDown = (e: PointerEvent): void => {
-    this.pointerDownPos = { x: e.clientX, y: e.clientY };
-    this.screenToTablePlane(e.clientX, e.clientY, this.pointerDownWorld);
-  };
-
-  private handlePointerUp = (e: PointerEvent): void => {
-    if (!this.pointerDownPos) return;
-    const dx = e.clientX - this.pointerDownPos.x;
-    const dy = e.clientY - this.pointerDownPos.y;
-    const distPx = Math.hypot(dx, dy);
-    this.pointerDownPos = null;
-
-    // 1. Upward Glide gesture across the Bet Line
-    if (dy < -36 && Math.abs(dy) > Math.abs(dx)) {
-      this.callbacks.onSwipeGlide?.();
-      return;
-    }
-
-    // 2. Downward pull gesture to return staged chips
-    if (dy > 48 && Math.abs(dy) > Math.abs(dx)) {
-      this.callbacks.onSwipeClear?.();
-      return;
-    }
-
-    // 3. Crisp tap on one of the 4 real 3D player chip stacks
-    if (distPx < 24) {
-      const hitCol = this.findHitRackColumn(this.pointerDownWorld);
-      if (hitCol) {
-        this.callbacks.onRackChipTap?.(hitCol.denomIdx, hitCol.value);
-        return;
-      }
-
-      // 4. Double-tap on empty felt -> CHECK knock
-      const now = Date.now();
-      if (now - this.lastFeltTapTime < 360) {
-        this.lastFeltTapTime = 0;
-        this.callbacks.onDoubleTapCheck?.();
-      } else {
-        this.lastFeltTapTime = now;
-      }
-    }
-  };
 
   private triggerRipple(hex: string, x: number, z: number): void {
     this.shockwaveMat.color.set(hex);
@@ -615,8 +480,6 @@ export class PokerTable3D {
 
   public dispose(): void {
     this.stopLoop();
-    this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
-    this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
     window.removeEventListener('resize', this.handleResize);
     this.renderer.dispose();
     this.renderer.domElement.remove();

@@ -1097,3 +1097,298 @@ body,
   font-size: 10px;
   color: var(--ink-muted);
 }
+
+/* ==================== UNIFIED GLIDE & CENTER POT (Anti-Slop Solid) ==================== */
+.strip-center-label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.strip-blinds {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.seat-anchor {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.seat-anchor .seat-plate {
+  position: static;
+  transform: none;
+}
+
+.seat-street-bet {
+  background: var(--surface-0);
+  border: 1px solid var(--accent-gold);
+  color: var(--accent-gold);
+  border-radius: 3px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Center POT right below the 3D Pot chips */
+.center-pot-board {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 12;
+  background: var(--surface-0);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius);
+  padding: 5px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  cursor: pointer;
+}
+
+.center-pot-label {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--accent-gold);
+}
+
+.center-pot-amount {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--ink-primary);
+  line-height: 1.1;
+}
+
+.center-sidepots {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+
+/* Player's own current street bet */
+.my-street-bet-tag {
+  position: absolute;
+  top: 56%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  background: var(--surface-0);
+  border: 1px solid var(--accent-gold);
+  color: var(--accent-gold);
+  border-radius: 3px;
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+/* Direct touch area over player's 3D chip stack cluster */
+.chip-glide-pad {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 60%;
+  bottom: calc(54px + env(safe-area-inset-bottom));
+  z-index: 13;
+  touch-action: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 4px;
+}
+
+.glide-micro-hint {
+  background: var(--surface-0);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-muted);
+  border-radius: 3px;
+  padding: 3px 8px;
+  font-size: 10px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Unified Vertical Glide Overlay */
+.glide-overlay {
+  position: absolute;
+  inset: calc(40px + env(safe-area-inset-top)) 10px calc(56px + env(safe-area-inset-bottom)) 10px;
+  z-index: 28;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.glide-readout {
+  flex: 1;
+  margin-bottom: 12px;
+  background: var(--surface-0);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: auto;
+}
+
+.glide-readout.raise {
+  border-color: var(--accent-gold);
+}
+
+.glide-readout.allin,
+.glide-readout.fold {
+  border-color: var(--accent-danger);
+}
+
+.readout-title {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--ink-primary);
+}
+
+.readout-title.allin-text {
+  color: #f3958f;
+}
+
+.readout-sub {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.readout-main-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.readout-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-gold);
+}
+
+.readout-big {
+  font-size: 24px;
+  font-weight: 900;
+  color: var(--ink-primary);
+  line-height: 1.1;
+}
+
+.readout-breakdown {
+  font-size: 11px;
+  color: var(--ink-muted);
+  padding-top: 4px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.readout-breakdown strong {
+  color: var(--accent-gold);
+}
+
+.preview-confirm-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+/* Vertical Slide Track with POT / 1/2 POT lines */
+.glide-track {
+  position: relative;
+  width: 60px;
+  height: min(300px, 52vh);
+  margin-bottom: 12px;
+  background: var(--surface-0);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.track-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--accent-gold);
+  opacity: 0.28;
+  border-radius: 0 0 3px 3px;
+}
+
+.track-thumb {
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  height: 10px;
+  transform: translateY(50%);
+  background: var(--accent-gold);
+  border: 1px solid var(--ink-primary);
+  border-radius: 2px;
+}
+
+.track-marker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.marker-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--accent-gold);
+  opacity: 0.7;
+}
+
+.marker-text {
+  position: relative;
+  background: var(--surface-0);
+  color: var(--accent-gold);
+  padding: 0 3px;
+  font-size: 8px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.track-top-label {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9px;
+  font-weight: 900;
+  color: #f3958f;
+  white-space: nowrap;
+}
+
+.track-bottom-label {
+  position: absolute;
+  bottom: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
