@@ -20,6 +20,7 @@ import {
   savePersistedState,
 } from './net/iosResilience';
 import { StarP2PTransport } from './net/p2pTransport';
+import { DevToolsPanel } from './ui/DevToolsPanel';
 import { HostDrawer } from './ui/HostDrawer';
 import { Lobby, type LobbyStartConfig } from './ui/Lobby';
 import { TableView } from './ui/TableView';
@@ -29,6 +30,8 @@ export function App() {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [localPlayerId, setLocalPlayerId] = useState<string>('p1');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [devOpen, setDevOpen] = useState(false);
+  const [autoOpponents, setAutoOpponents] = useState(true);
   const [wakeLockActive, setWakeLockActive] = useState(false);
 
   const soundRef = useRef<SoundEngine | null>(null);
@@ -179,7 +182,7 @@ export function App() {
 
   // Demo mode: automated opponent turns for single-device testing
   useEffect(() => {
-    if (!session || session.mode !== 'demo' || !gameState) return;
+    if (!session || session.mode !== 'demo' || !gameState || !autoOpponents) return;
     if (gameState.street === 'idle' || gameState.street === 'showdown') return;
     if (!gameState.activePlayerId || gameState.activePlayerId === localPlayerId) return;
 
@@ -249,6 +252,38 @@ export function App() {
     return <Lobby onStart={(cfg) => void handleStartSession(cfg)} />;
   }
 
+  const triggerMultiAllInScenario = () => {
+    let s = createInitialGameState('DEMO', [
+      { id: 'p1', name: session?.playerName || 'You', isHost: true, stack: 2000 },
+      { id: 'p2', name: 'Kenji', stack: 600 },
+      { id: 'p3', name: 'Mika', stack: 1400 },
+      { id: 'p4', name: 'Taro', stack: 2200 },
+    ]);
+    s = startNewHand(s);
+    // Drive 3 players all-in so Main Pot + 2 Side Pots appear immediately
+    let guard = 0;
+    while (s.street !== 'showdown' && s.activePlayerId && guard < 10) {
+      s = applyAction(s, { playerId: s.activePlayerId, action: 'allin' });
+      guard++;
+    }
+    setLocalPlayerId('p1');
+    setGameState(s);
+    setDevOpen(false);
+  };
+
+  const resetDemoTable = () => {
+    let s = createInitialGameState('DEMO', [
+      { id: 'p1', name: session?.playerName || 'You', isHost: true, stack: 2000 },
+      { id: 'p2', name: 'Kenji', stack: 1850 },
+      { id: 'p3', name: 'Mika', stack: 2400 },
+      { id: 'p4', name: 'Taro', stack: 950 },
+    ]);
+    s = startNewHand(s);
+    setLocalPlayerId('p1');
+    setGameState(s);
+    setDevOpen(false);
+  };
+
   return (
     <>
       <TableView
@@ -267,6 +302,26 @@ export function App() {
           mutateHostState((s) => updateSettings(s, { displayInBB: !s.settings.displayInBB }))
         }
         onOpenDrawer={() => setDrawerOpen(true)}
+        onToggleDev={() => setDevOpen((v) => !v)}
+      />
+
+      <DevToolsPanel
+        open={devOpen}
+        onClose={() => setDevOpen(false)}
+        state={gameState}
+        localPlayerId={localPlayerId}
+        autoOpponents={autoOpponents}
+        metrics={metricsRef.current!.getSnapshot()}
+        onSwitchSeat={(pid) => setLocalPlayerId(pid)}
+        onToggleAutoOpponents={(enabled) => setAutoOpponents(enabled)}
+        onTriggerMultiAllIn={triggerMultiAllInScenario}
+        onAddMyStack={(amt) => mutateHostState((s) => rebuyPlayer(s, localPlayerId, amt))}
+        onResetDemoTable={resetDemoTable}
+        onDealNextHand={() => {
+          metricsRef.current?.recordHand();
+          mutateHostState((s) => startNewHand(s));
+          setDevOpen(false);
+        }}
       />
 
       <HostDrawer

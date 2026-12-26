@@ -20,6 +20,7 @@ interface TableViewProps {
   onStartNextHand: () => void;
   onToggleBB: () => void;
   onOpenDrawer: () => void;
+  onToggleDev: () => void;
 }
 
 // Symmetrical elliptical seat coordinates (compact & high-density along table top arc)
@@ -61,6 +62,7 @@ export function TableView({
   onStartNextHand,
   onToggleBB,
   onOpenDrawer,
+  onToggleDev,
 }: TableViewProps) {
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const table3dRef = useRef<PokerTable3D | null>(null);
@@ -408,6 +410,9 @@ export function TableView({
         <div className="strip-right">
           <button className="strip-btn-text" onClick={onToggleBB} data-testid="btn-toggle-bb">
             {state.settings.displayInBB ? 'BB' : '実数'}
+          </button>
+          <button className="strip-btn-text dev-trigger" onClick={onToggleDev} data-testid="btn-toggle-dev">
+            DEV
           </button>
           <span
             className={`wakelock-tag ${wakeLockActive ? 'on' : ''}`}
