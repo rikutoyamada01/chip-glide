@@ -2687,3 +2687,360 @@ button:active:not(:disabled) {
   border: 2px solid rgba(255, 255, 255, 0.9);
   background: transparent;
 }
+
+/* ==================== FIXED 2-COLUMN MORPHING POT BOARD (OPTION B) ==================== */
+.center-pot-board {
+  position: absolute;
+  top: 37%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  min-height: 68px;
+  padding: 8px 18px;
+  border-radius: 16px;
+  gap: 0;
+  transition:
+    padding 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.16s ease,
+    box-shadow 0.18s ease;
+}
+
+/* CRITICAL: Preserve translate(-50%, -50%) on :active so POT board NEVER jumps when tapped or held! */
+.center-pot-board:active:not(:disabled) {
+  transform: translate(-50%, -50%) scale(0.97);
+}
+
+.center-pot-board.is-expanded {
+  padding: 8px 14px;
+  gap: 14px;
+}
+
+.center-pot-board.is-expanded.mode-raise {
+  border-color: var(--accent-gold);
+}
+
+.center-pot-board.is-expanded.mode-base {
+  border-color: var(--border-active);
+}
+
+.center-pot-board.is-expanded.mode-fold,
+.center-pot-board.is-expanded.mode-allin {
+  border-color: var(--accent-danger);
+}
+
+.pot-col-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 78px;
+}
+
+.pot-col-live {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding-left: 14px;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  min-width: 112px;
+  text-align: left;
+}
+
+.pot-live-tag {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.pot-live-tag.call {
+  color: #6ee7b7;
+}
+
+.pot-live-tag.danger {
+  color: #f87171;
+}
+
+.pot-snap-pill {
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 900;
+  background: var(--accent-gold);
+  color: #141004;
+  padding: 1px 5px;
+  border-radius: 999px;
+}
+
+.pot-live-val {
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.pot-live-val.gold {
+  color: var(--accent-gold);
+}
+
+.pot-live-val.call {
+  color: #6ee7b7;
+}
+
+.pot-live-val.danger {
+  color: #f87171;
+}
+
+.pot-live-val.muted {
+  color: var(--ink-muted);
+  font-size: 18px;
+}
+
+.pot-live-sub {
+  font-size: 10px;
+  color: rgba(247, 246, 242, 0.72);
+  white-space: nowrap;
+}
+
+.pot-allin-bar {
+  width: 100%;
+  height: 5px;
+  margin-top: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.pot-allin-fill {
+  height: 100%;
+  background: var(--accent-danger);
+  border-radius: 999px;
+  transition: width 0.06s linear;
+}
+
+/* ==================== CLICKABLE UNIFIED SEAT PLATES ==================== */
+.seat-plate-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  color: inherit;
+  appearance: none;
+}
+
+.seat-plate-me {
+  border-color: rgba(226, 185, 84, 0.35);
+}
+
+.seat-anchor-me {
+  z-index: 11;
+}
+
+/* Full-width bottom action bar now that You stack is in the middle-left seat plate */
+.bottom-assist-bar .assist-actions {
+  grid-template-columns: 0.85fr 1.3fr 1.05fr 1fr;
+  gap: 6px;
+}
+
+/* ==================== UPGRADED TABLE & PLAYER STATS SHEETS ==================== */
+.stats-sheet {
+  max-height: 82dvh;
+  overflow-y: auto;
+  gap: 10px;
+}
+
+.player-stats-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.play-style-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(226, 185, 84, 0.16);
+  border: 1px solid rgba(226, 185, 84, 0.45);
+  color: var(--accent-gold);
+}
+
+.stats-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 6px;
+}
+
+.stats-kpi {
+  background: var(--surface-0);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stats-kpi span {
+  font-size: 9px;
+  color: var(--ink-muted);
+}
+
+.stats-kpi strong {
+  font-size: 14px;
+  color: var(--ink-primary);
+}
+
+.stats-kpi strong.gold,
+.pot-slice-row strong.gold {
+  color: var(--accent-gold);
+}
+
+.stats-kpi strong.pos {
+  color: var(--border-active);
+}
+
+.stats-kpi strong.neg {
+  color: #eb6b65;
+}
+
+.pot-eligible-names {
+  display: block;
+  font-size: 10px;
+  color: var(--ink-muted);
+  margin-top: 1px;
+}
+
+.stats-section-title {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--ink-muted);
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+
+.stats-row-clickable {
+  cursor: pointer;
+}
+
+.stats-row-clickable:active {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.hud-metrics-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.hud-metric-card {
+  background: var(--surface-0);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hm-label {
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+
+.hm-val {
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--ink-primary);
+}
+
+.stats-sub-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--ink-muted);
+  padding: 4px 2px;
+}
+
+.stats-sub-row strong {
+  color: var(--ink-primary);
+}
+
+.action-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 150px;
+  overflow-y: auto;
+  background: var(--surface-0);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  padding: 6px 8px;
+}
+
+.action-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.action-history-row:last-child {
+  border-bottom: none;
+}
+
+.ah-street {
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--ink-muted);
+  min-width: 58px;
+}
+
+.ah-name {
+  flex: 1;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.ah-act {
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.ah-act.act-raise,
+.ah-act.act-bet {
+  color: var(--accent-gold);
+}
+
+.ah-act.act-allin,
+.ah-act.act-fold {
+  color: #f87171;
+}
+
+.ah-act.act-call,
+.ah-act.act-win {
+  color: #6ee7b7;
+}
+
+.stats-empty-note {
+  font-size: 11px;
+  margin: 0;
+}
+
+.stats-privacy-note {
+  font-size: 10px;
+  color: var(--ink-muted);
+  text-align: center;
+  padding-top: 2px;
+}

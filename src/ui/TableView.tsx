@@ -4,6 +4,7 @@ import {
   getMinRaiseTotal,
   getTotalPot,
 } from '../core/pokerEngine';
+import { computeTableStats, formatActionJa } from '../core/playerStats';
 import type { ActionType, GameState, Player } from '../core/types';
 import { PokerTable3D } from '../render/PokerTable3D';
 import type { SoundEngine } from '../audio/soundEngine';
@@ -81,9 +82,15 @@ export function TableView({
   const [allInChargePct, setAllInChargePct] = useState(0);
 
   const [boardOpen, setBoardOpen] = useState(false);
+  const [selectedStatsPlayerId, setSelectedStatsPlayerId] = useState<string | null>(null);
   const [allInBanner, setAllInBanner] = useState<string | null>(null);
   const [selectedWinners, setSelectedWinners] = useState<Record<string, string[]>>({});
   const [showGestureHint, setShowGestureHint] = useState(true);
+
+  const tableStats = useMemo(() => computeTableStats(state), [state]);
+  const selectedPlayerStats = selectedStatsPlayerId
+    ? tableStats.playerStats[selectedStatsPlayerId] ?? null
+    : null;
 
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const holdTimerRef = useRef<number | null>(null);
@@ -653,7 +660,7 @@ export function TableView({
         </div>
       )}
 
-      {/* Opponent Seat Plates + Clear In-Play Bet Tags */}
+      {/* Opponent Seat Plates + Unified Local Player Seat Plate (all tappable for Player STATS!) */}
       <div className="seats-layer">
         {opponents.map((opp, idx) => {
           const pos = getSeatPos(idx, opponents.length);
@@ -665,10 +672,15 @@ export function TableView({
               className="seat-anchor"
               style={{ left: pos.left, top: pos.top }}
             >
-              <div
-                className={`seat-plate ${isTurn ? 'is-turn' : ''} ${
+              <button
+                type="button"
+                className={`seat-plate seat-plate-btn ${isTurn ? 'is-turn' : ''} ${
                   opp.status === 'folded' ? 'is-folded' : ''
                 } ${opp.status === 'allin' ? 'is-allin' : ''}`}
+                onClick={() => {
+                  sound.playUiTap();
+                  setSelectedStatsPlayerId(opp.id);
+                }}
                 data-testid={`seat-${opp.id}`}
               >
                 <div className="plate-row-top">
@@ -681,119 +693,142 @@ export function TableView({
                 {state.settings.showAllStacks && (
                   <div className="plate-stack tabular">{formatChips(opp.stack)}</div>
                 )}
-              </div>
+              </button>
               {opp.bet > 0 && (
                 <div className="seat-street-bet tabular">場 {formatChips(opp.bet)}</div>
               )}
             </div>
           );
         })}
+
+        {/* Local Player Unified Seat Plate (same design as opponents, positioned cleanly at middle-left) */}
+        <div
+          className="seat-anchor seat-anchor-me"
+          style={{ left: '17%', top: '53%' }}
+        >
+          <button
+            type="button"
+            className={`seat-plate seat-plate-btn seat-plate-me ${isMyTurn ? 'is-turn' : ''} ${
+              localPlayer.status === 'folded' ? 'is-folded' : ''
+            } ${localPlayer.status === 'allin' ? 'is-allin' : ''}`}
+            onClick={() => {
+              sound.playUiTap();
+              setSelectedStatsPlayerId(localPlayer.id);
+            }}
+            data-testid="seat-me"
+          >
+            <div className="plate-row-top">
+              <span className="plate-name">{localPlayer.name}</span>
+              {getRoleBadge(localPlayer) && (
+                <span className="dealer-badge">{getRoleBadge(localPlayer)}</span>
+              )}
+              {localPlayer.status === 'allin' && <span className="plate-state-allin">ALL-IN</span>}
+              {localPlayer.status === 'folded' && <span className="plate-state-fold">FOLD</span>}
+            </div>
+            <div className="plate-stack tabular" data-testid="my-stack">
+              {formatChips(remainingPreviewStack)}
+            </div>
+          </button>
+          {localPlayer.bet > 0 && (
+            <div className="seat-street-bet tabular" data-testid="my-street-bet">
+              場 {formatChips(localPlayer.bet)}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Prominent Center POT Display (STAYS VISIBLE during long-press Glide!) */}
+      {/* Center POT Board -> Fixed-position HUD that smoothly morphs into 2 columns during Glide/Raise! */}
       <button
-        className="center-pot-board"
+        type="button"
+        className={`center-pot-board ${previewVisible ? `is-expanded mode-${gestureMode}` : ''}`}
         onClick={() => {
           sound.playUiTap();
           setBoardOpen((v) => !v);
         }}
         data-testid="btn-pot-board"
       >
-        <span className="center-pot-label">POT 総額</span>
-        <strong className="center-pot-amount tabular">{formatChips(totalPot)}</strong>
-        {state.pots.length > 1 && (
-          <div className="center-sidepots tabular">
-            {state.pots.map((p) => (
-              <span key={p.id}>
-                {p.label === 'Main Pot' ? 'Main' : p.label.replace('Side Pot ', 'S')}:{' '}
-                {formatChips(p.amount)}
-              </span>
-            ))}
-          </div>
-        )}
-      </button>
-
-      {/* Compact Top Readout Banner (Finger-Safe, sits cleanly at very top without hiding POT) */}
-      {previewVisible && (
-        <div
-          className={`top-action-readout ${gestureMode}`}
-          data-testid="finger-safe-readout"
-        >
-          <div className="fs-top-meta tabular">
-            <span className="fs-mode-tag-inline">
-              {gestureMode === 'fold'
-                ? 'フォールド'
-                : gestureMode === 'cancel'
-                  ? 'キャンセル'
-                  : gestureMode === 'base'
-                    ? callAmount > 0
-                      ? 'コール'
-                      : 'チェック'
-                    : gestureMode === 'allin'
-                      ? 'ALL IN'
-                      : callAmount > 0
-                        ? '追加レイズ'
-                        : 'ベット額'}
-            </span>
-            <span className="fs-remaining-stack">
-              残り持ち: <strong>{formatChips(remainingPreviewStack)}</strong>
-            </span>
-          </div>
-
-          {gestureMode === 'fold' && (
-            <div className="fs-title danger">フォールド（離すと降りる）</div>
-          )}
-          {gestureMode === 'cancel' && (
-            <div className="fs-title">キャンセル（離すと戻る）</div>
-          )}
-          {gestureMode === 'base' && (
-            <div className="fs-big-amount tabular">
-              {callAmount > 0 ? `コール ${formatChips(callAmount)}` : 'チェック'}
+        <div className="pot-col-main">
+          <span className="center-pot-label">POT 総額</span>
+          <strong className="center-pot-amount tabular">{formatChips(totalPot)}</strong>
+          {state.pots.length > 1 && (
+            <div className="center-sidepots tabular">
+              {state.pots.map((p) => (
+                <span key={p.id}>
+                  {p.label === 'Main Pot' ? 'Main' : p.label.replace('Side Pot ', 'S')}:{' '}
+                  {formatChips(p.amount)}
+                </span>
+              ))}
             </div>
           )}
-          {gestureMode === 'raise' && (
-            <>
-              <div className="fs-amount-line">
-                <div className="fs-big-amount tabular">
+        </div>
+
+        {previewVisible && (
+          <div className="pot-col-live" data-testid="finger-safe-readout">
+            {gestureMode === 'raise' && (
+              <>
+                <span className="pot-live-tag">
+                  {callAmount > 0 ? '追加レイズ' : 'ベット'}
+                  {snappedLabel && <em className="pot-snap-pill">{snappedLabel}</em>}
+                </span>
+                <strong className="pot-live-val gold tabular">
                   {callAmount > 0
                     ? `+${formatChips(raiseExtra)}`
                     : formatChips(selectedAddAmount)}
-                </div>
-                {snappedLabel && <span className="fs-snap-badge">{snappedLabel}</span>}
-              </div>
-              <div className="fs-breakdown tabular">
-                {callAmount > 0 ? (
-                  <>
-                    コール {formatChips(callAmount)} + 追加 {formatChips(raiseExtra)} ＝{' '}
-                    <strong>今回計 {formatChips(selectedAddAmount)}</strong>
-                    {localPlayer.bet > 0 && `（場計 ${formatChips(newTotalStreetBet)}）`}
-                  </>
-                ) : (
-                  <>
-                    今回出す額: <strong>{formatChips(selectedAddAmount)}</strong>（POT {formatChips(totalPot)}）
-                  </>
-                )}
-              </div>
-            </>
-          )}
-          {gestureMode === 'allin' && (
-            <>
-              <div className="fs-amount-line">
-                <div className="fs-big-amount danger tabular">ALL IN {formatChips(maxAdd)}</div>
-                <span className="fs-snap-badge danger">
-                  {allInChargePct >= 100 ? 'MAX!' : 'CHARGE...'}
+                </strong>
+                <span className="pot-live-sub tabular">
+                  計 {formatChips(selectedAddAmount)}
+                  {localPlayer.bet > 0 ? ` (場 ${formatChips(newTotalStreetBet)})` : ''}
                 </span>
-              </div>
-              <div className="allin-charge-bar">
-                <div
-                  className="allin-charge-fill"
-                  style={{ width: `${Math.round(allInChargePct)}%` }}
-                />
-              </div>
-            </>
-          )}
-        </div>
-      )}
+              </>
+            )}
+
+            {gestureMode === 'allin' && (
+              <>
+                <span className="pot-live-tag danger">
+                  ALL IN {allInChargePct >= 100 ? 'MAX!' : ''}
+                </span>
+                <strong className="pot-live-val danger tabular">
+                  {formatChips(maxAdd)}
+                </strong>
+                <div className="pot-allin-bar">
+                  <div
+                    className="pot-allin-fill"
+                    style={{ width: `${Math.round(allInChargePct)}%` }}
+                  />
+                </div>
+              </>
+            )}
+
+            {gestureMode === 'base' && (
+              <>
+                <span className="pot-live-tag call">
+                  {callAmount > 0 ? 'コール' : 'チェック'}
+                </span>
+                <strong className="pot-live-val call tabular">
+                  {callAmount > 0 ? formatChips(callAmount) : 'CHECK'}
+                </strong>
+                <span className="pot-live-sub">離すと確定</span>
+              </>
+            )}
+
+            {gestureMode === 'fold' && (
+              <>
+                <span className="pot-live-tag danger">フォールド</span>
+                <strong className="pot-live-val danger">FOLD</strong>
+                <span className="pot-live-sub">離すと降りる</span>
+              </>
+            )}
+
+            {gestureMode === 'cancel' && (
+              <>
+                <span className="pot-live-tag">キャンセル</span>
+                <strong className="pot-live-val muted">CANCEL</strong>
+                <span className="pot-live-sub">離すと戻る</span>
+              </>
+            )}
+          </div>
+        )}
+      </button>
 
       {/* SLIME-METABALL MORPHING SHIFT-LEVER UI:
           Inline SVG Gooey filter makes liquid slime ooze through the left/bottom/top passages
@@ -974,20 +1009,6 @@ export function TableView({
         );
       })()}
 
-      {/* Player's Own Stack + Street Bet centered right above their 3D chip pile */}
-      {state.street !== 'idle' && !raisePanelOpen && !gestureActive && (
-        <div className="my-center-stack-hud tabular" data-testid="my-center-stack">
-          <span className="my-center-stack-val">
-            持ちチップ <strong>{formatChips(remainingPreviewStack)}</strong>
-          </span>
-          {localPlayer.bet > 0 && (
-            <span className="my-center-bet-val" data-testid="my-street-bet">
-              あなたの場 {formatChips(localPlayer.bet)}
-            </span>
-          )}
-        </div>
-      )}
-
       {/* Idle Deal CTA */}
       {state.street === 'idle' && (
         <div className="floating-deal-cta">
@@ -1130,21 +1151,9 @@ export function TableView({
         </div>
       )}
 
-      {/* Standard Bottom Action Bar */}
+      {/* Clean Full-Width Bottom Action Bar (player stack moved to unified middle-left seat plate) */}
       {!raisePanelOpen && (
         <footer className={`bottom-assist-bar ${isMyTurn ? 'my-turn' : ''}`}>
-          <div className="me-compact-stats">
-            <div className="me-label-row">
-              <span>{localPlayer.name}</span>
-              {localPlayer.seatIndex === state.dealerSeatIndex && (
-                <span className="dealer-badge">D</span>
-              )}
-            </div>
-            <div className="me-stack-val tabular" data-testid="my-stack">
-              {formatChips(remainingPreviewStack)}
-            </div>
-          </div>
-
           <div className="assist-actions">
             <button
               className="assist-btn assist-fold"
@@ -1238,53 +1247,210 @@ export function TableView({
         </div>
       )}
 
-      {/* Instant All-Stacks & Pot Breakdown Sheet */}
+      {/* Upgraded Table STATS & Hand Action History Sheet (opened by tapping Center POT) */}
       {boardOpen && (
         <div className="sheet-backdrop" onClick={() => setBoardOpen(false)}>
-          <div className="board-sheet" onClick={(e) => e.stopPropagation()} data-testid="board-sheet">
+          <div className="board-sheet stats-sheet" onClick={(e) => e.stopPropagation()} data-testid="board-sheet">
             <div className="sheet-head">
-              <h3>TABLE STATS ＆ ポット内訳</h3>
+              <h3>TABLE STATS · ハンド #{state.handNumber}</h3>
               <button className="btn-icon" onClick={() => setBoardOpen(false)}>
                 ✕
               </button>
             </div>
+
+            <div className="stats-kpi-row tabular">
+              <div className="stats-kpi">
+                <span>現在 POT</span>
+                <strong className="gold">{formatChips(totalPot)}</strong>
+              </div>
+              <div className="stats-kpi">
+                <span>平均 POT</span>
+                <strong>{tableStats.avgPot > 0 ? formatChips(tableStats.avgPot) : '—'}</strong>
+              </div>
+              <div className="stats-kpi">
+                <span>最大 POT</span>
+                <strong>{tableStats.biggestPot > 0 ? formatChips(tableStats.biggestPot) : '—'}</strong>
+              </div>
+              <div className="stats-kpi">
+                <span>卓内総チップ</span>
+                <strong>{formatChips(tableStats.totalChipsInPlay)}</strong>
+              </div>
+            </div>
+
             {state.pots.length > 0 && (
               <div className="pot-breakdown">
-                {state.pots.map((pot) => (
-                  <div key={pot.id} className="pot-slice-row">
-                    <span>{pot.label}</span>
-                    <strong className="tabular">{formatChips(pot.amount)}</strong>
-                  </div>
-                ))}
+                {state.pots.map((pot) => {
+                  const eligibleNames = pot.eligiblePlayerIds
+                    .map((id) => state.players.find((pl) => pl.id === id)?.name)
+                    .filter(Boolean)
+                    .join(' · ');
+                  return (
+                    <div key={pot.id} className="pot-slice-row">
+                      <div>
+                        <strong>{pot.label}</strong>
+                        {eligibleNames && <span className="pot-eligible-names">{eligibleNames}</span>}
+                      </div>
+                      <strong className="tabular gold">{formatChips(pot.amount)}</strong>
+                    </div>
+                  );
+                })}
               </div>
             )}
+
+            <div className="stats-section-title">プレイヤー別スタッツ（タップで詳細）</div>
             <table className="stacks-table">
               <thead>
                 <tr>
                   <th>PLAYER</th>
                   <th>STACK</th>
+                  <th>VPIP / PFR</th>
                   <th>NET</th>
-                  <th>STATUS</th>
                 </tr>
               </thead>
               <tbody>
                 {state.players.map((p) => {
-                  const net = p.stack - p.totalBuyIn;
+                  const ps = tableStats.playerStats[p.id];
+                  const net = ps?.netProfit ?? p.stack - p.totalBuyIn;
                   return (
-                    <tr key={p.id}>
+                    <tr
+                      key={p.id}
+                      className="stats-row-clickable"
+                      onClick={() => {
+                        sound.playUiTap();
+                        setBoardOpen(false);
+                        setSelectedStatsPlayerId(p.id);
+                      }}
+                    >
                       <td>
-                        {p.name} {p.seatIndex === state.dealerSeatIndex ? '(D)' : ''}
+                        <strong>{p.name}</strong> {p.seatIndex === state.dealerSeatIndex ? '(D)' : ''}
                       </td>
                       <td className="tabular">{formatChips(p.stack)}</td>
+                      <td className="tabular muted">
+                        {ps?.vpipPct !== null ? `${ps.vpipPct}%` : '—'} /{' '}
+                        {ps?.pfrPct !== null ? `${ps.pfrPct}%` : '—'}
+                      </td>
                       <td className={`tabular ${net >= 0 ? 'pos' : 'neg'}`}>
                         {net >= 0 ? `+${net}` : net}
                       </td>
-                      <td>{p.status}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+
+            {tableStats.currentHandActions.length > 0 && (
+              <>
+                <div className="stats-section-title">このハンドの公開アクション履歴</div>
+                <div className="action-history-list">
+                  {tableStats.currentHandActions.map((entry) => (
+                    <div key={entry.id} className="action-history-row tabular">
+                      <span className="ah-street">{entry.street.toUpperCase()}</span>
+                      <span className="ah-name">{entry.playerName}</span>
+                      <span className={`ah-act act-${entry.action}`}>
+                        {formatActionJa(entry.action)}
+                        {entry.amount > 0 ? ` ${formatChips(entry.amount)}` : ''}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Individual Player STATS Sheet (opened by tapping ANY player's chip badge!) */}
+      {selectedPlayerStats && (
+        <div className="sheet-backdrop" onClick={() => setSelectedStatsPlayerId(null)}>
+          <div
+            className="board-sheet stats-sheet"
+            onClick={(e) => e.stopPropagation()}
+            data-testid="player-stats-sheet"
+          >
+            <div className="sheet-head">
+              <div className="player-stats-title">
+                <h3>
+                  {selectedPlayerStats.player.name}
+                  {selectedPlayerStats.player.seatIndex === state.dealerSeatIndex ? ' (D)' : ''}
+                </h3>
+                <span className="play-style-badge">{selectedPlayerStats.playStyle}</span>
+              </div>
+              <button className="btn-icon" onClick={() => setSelectedStatsPlayerId(null)}>
+                ✕
+              </button>
+            </div>
+
+            <div className="stats-kpi-row tabular">
+              <div className="stats-kpi">
+                <span>現在チップ</span>
+                <strong className="gold">{formatChips(selectedPlayerStats.player.stack)}</strong>
+              </div>
+              <div className="stats-kpi">
+                <span>バイイン計</span>
+                <strong>{formatChips(selectedPlayerStats.player.totalBuyIn)}</strong>
+              </div>
+              <div className="stats-kpi">
+                <span>収支 (NET)</span>
+                <strong className={selectedPlayerStats.netProfit >= 0 ? 'pos' : 'neg'}>
+                  {selectedPlayerStats.netProfit >= 0
+                    ? `+${selectedPlayerStats.netProfit}`
+                    : selectedPlayerStats.netProfit}
+                </strong>
+              </div>
+            </div>
+
+            <div className="hud-metrics-grid tabular">
+              <div className="hud-metric-card">
+                <span className="hm-label">VPIP（参加率）</span>
+                <strong className="hm-val">
+                  {selectedPlayerStats.vpipPct !== null ? `${selectedPlayerStats.vpipPct}%` : '—'}
+                </strong>
+              </div>
+              <div className="hud-metric-card">
+                <span className="hm-label">PFR（プリフロレイズ）</span>
+                <strong className="hm-val">
+                  {selectedPlayerStats.pfrPct !== null ? `${selectedPlayerStats.pfrPct}%` : '—'}
+                </strong>
+              </div>
+              <div className="hud-metric-card">
+                <span className="hm-label">攻撃性（AF%）</span>
+                <strong className="hm-val">
+                  {selectedPlayerStats.aggPct !== null ? `${selectedPlayerStats.aggPct}%` : '—'}
+                </strong>
+              </div>
+              <div className="hud-metric-card">
+                <span className="hm-label">フォールド率</span>
+                <strong className="hm-val">
+                  {selectedPlayerStats.foldPct !== null ? `${selectedPlayerStats.foldPct}%` : '—'}
+                </strong>
+              </div>
+            </div>
+
+            <div className="stats-sub-row tabular">
+              <span>参加ハンド: <strong>{selectedPlayerStats.handsPlayed}</strong></span>
+              <span>勝利: <strong>{selectedPlayerStats.handsWon}</strong></span>
+              <span>ALL-IN: <strong>{selectedPlayerStats.allInCount}回</strong></span>
+            </div>
+
+            <div className="stats-section-title">直近の公開アクション履歴</div>
+            {selectedPlayerStats.recentActions.length > 0 ? (
+              <div className="action-history-list">
+                {selectedPlayerStats.recentActions.map((entry) => (
+                  <div key={entry.id} className="action-history-row tabular">
+                    <span className="ah-street">#{entry.handNumber} {entry.street.toUpperCase()}</span>
+                    <span className={`ah-act act-${entry.action}`}>
+                      {formatActionJa(entry.action)}
+                      {entry.amount > 0 ? ` ${formatChips(entry.amount)}` : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="muted stats-empty-note">まだアクション履歴がありません。</p>
+            )}
+            <div className="stats-privacy-note">
+              ※ ポーカールールに準拠し、公開ベット履歴のみ集計（伏せ札・手札は非公開）
+            </div>
           </div>
         </div>
       )}
