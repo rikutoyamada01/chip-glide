@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/main.tsx"],"version":"5.9.3"}
+{"root":["./src/App.tsx","./src/main.tsx","./src/audio/soundEngine.ts","./src/core/pokerEngine.test.ts","./src/core/pokerEngine.ts","./src/core/sidePots.ts","./src/core/types.ts","./src/net/iosResilience.ts","./src/net/p2pTransport.ts","./src/net/protocol.test.ts","./src/net/protocol.ts","./src/net/sonicPairing.ts","./src/render/PokerTable3D.ts","./src/render/proceduralTextures.ts","./src/render/wasmPhysics.ts","./src/ui/HostDrawer.tsx","./src/ui/Lobby.tsx","./src/ui/TableView.tsx"],"version":"5.9.3"}

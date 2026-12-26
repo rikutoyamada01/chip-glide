@@ -1,0 +1,121 @@
+export interface WasmPhysicsExports {
+  memory: WebAssembly.Memory;
+  get_state_ptr: () => number;
+  get_stride: () => number;
+  get_chip_count: () => number;
+  set_params: (gravity: number, friction: number, bounce: number) => void;
+  reset_chips: () => void;
+  spawn_chip: (x: number, y: number, z: number, denomIdx: number, groupTag: number) => number;
+  launch_chip: (
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    denomIdx: number,
+    groupTag: number
+  ) => number;
+  glide_group_to: (
+    fromTag: number,
+    toTag: number,
+    tx: number,
+    tz: number,
+    power: number,
+    avalanche: number
+  ) => void;
+  clear_group: (tag: number) => void;
+  step_physics: (dt: number) => number;
+  consume_impact_energy: () => number;
+}
+
+export class ChipPhysicsBridge {
+  private exports: WasmPhysicsExports | null = null;
+  private stateView: Float32Array | null = null;
+  private stride = 10;
+
+  public async init(wasmUrl = './wasm/chip_physics.wasm'): Promise<boolean> {
+    try {
+      const response = await fetch(wasmUrl);
+      const bytes = await response.arrayBuffer();
+      const { instance } = await WebAssembly.instantiate(bytes, {});
+      this.exports = instance.exports as unknown as WasmPhysicsExports;
+      this.stride = this.exports.get_stride();
+      this.refreshView();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private refreshView(): void {
+    if (!this.exports) return;
+    const ptr = this.exports.get_state_ptr();
+    this.stateView = new Float32Array(this.exports.memory.buffer, ptr, 256 * this.stride);
+  }
+
+  public isReady(): boolean {
+    return this.exports !== null && this.stateView !== null;
+  }
+
+  public getStride(): number {
+    return this.stride;
+  }
+
+  public getChipCount(): number {
+    return this.exports?.get_chip_count() ?? 0;
+  }
+
+  public getStateBuffer(): Float32Array | null {
+    if (!this.exports) return null;
+    if (!this.stateView || this.stateView.buffer !== this.exports.memory.buffer) {
+      this.refreshView();
+    }
+    return this.stateView;
+  }
+
+  public reset(): void {
+    this.exports?.reset_chips();
+  }
+
+  public spawnChip(x: number, y: number, z: number, denomIdx: number, groupTag: number): number {
+    return this.exports?.spawn_chip(x, y, z, denomIdx, groupTag) ?? -1;
+  }
+
+  public launchChip(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    denomIdx: number,
+    groupTag: number
+  ): number {
+    return this.exports?.launch_chip(x, y, z, vx, vy, vz, denomIdx, groupTag) ?? -1;
+  }
+
+  public glideGroupTo(
+    fromTag: number,
+    toTag: number,
+    tx: number,
+    tz: number,
+    power = 3.2,
+    avalanche = false
+  ): void {
+    this.exports?.glide_group_to(fromTag, toTag, tx, tz, power, avalanche ? 1 : 0);
+  }
+
+  public clearGroup(tag: number): void {
+    this.exports?.clear_group(tag);
+  }
+
+  public step(dt: number): boolean {
+    if (!this.exports) return false;
+    return this.exports.step_physics(dt) === 1;
+  }
+
+  public consumeImpactEnergy(): number {
+    return this.exports?.consume_impact_energy() ?? 0;
+  }
+}
