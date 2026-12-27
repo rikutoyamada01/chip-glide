@@ -2,9 +2,17 @@ import { ChevronDown, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { BLIND_PRESETS, getTotalPot, validateBlinds } from '../core/pokerEngine';
 import { formatStatusJa } from '../core/playerStats';
-import type { GameCommand, GameState, TransitionResult } from '../core/types';
+import type {
+  ChipSkinId,
+  GameCommand,
+  GameState,
+  TableSkinId,
+  TransitionResult,
+} from '../core/types';
 import type { SessionMetrics } from '../observability';
 import { broadcastRoomCodeSonic, type SonicBand } from '../net/sonicPairing';
+import { CHIP_SKINS, DEFAULT_CHIP_SKIN_ID } from '../render/chipSkins';
+import { TABLE_SKINS, resolveTableSkinId } from '../render/tableSkins';
 
 export type DrawerSectionFocus = 'top' | 'blinds';
 
@@ -22,6 +30,7 @@ interface HostDrawerProps {
     command: GameCommand,
     opts?: { allowGuestLocalSettings?: boolean }
   ) => TransitionResult | null;
+  onPreviewChipSkinSound?: (skinId: ChipSkinId) => void;
   onSonicPairingResult?: (band: SonicBand, success: boolean) => void;
   onBuildDiagnosticJson?: () => string;
   onLeaveRoom: () => void;
@@ -68,6 +77,7 @@ export function HostDrawer({
   metrics,
   audioCtx,
   onDispatch,
+  onPreviewChipSkinSound,
   onSonicPairingResult,
   onBuildDiagnosticJson,
   onLeaveRoom,
@@ -672,7 +682,93 @@ export function HostDrawer({
             </section>
           )}
 
-          {/* 4. Display & Theme Settings */}
+          {/* 4. Chip & Table Skin Dress-Up (Available for both Host & Guest) */}
+          <section className="drawer-section" data-testid="drawer-skins-section">
+            <h3>チップスキン着せ替え</h3>
+            <div className="skin-grid" role="radiogroup" aria-label="チップスキン選択">
+              {CHIP_SKINS.map((skin) => {
+                const activeId = state.settings.chipSkinId ?? DEFAULT_CHIP_SKIN_ID;
+                const selected = activeId === skin.id;
+                return (
+                  <button
+                    key={skin.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className={`skin-card ${selected ? 'active' : ''}`}
+                    onClick={() => {
+                      onDispatch(
+                        { type: 'UPDATE_SETTINGS', patch: { chipSkinId: skin.id } },
+                        { allowGuestLocalSettings: true }
+                      );
+                      onPreviewChipSkinSound?.(skin.id);
+                    }}
+                    data-testid={`chip-skin-${skin.id}`}
+                  >
+                    <span className="skin-chip-swatches" aria-hidden="true">
+                      {skin.previewColors.map((hex, i) => (
+                        <span
+                          key={`${skin.id}-${i}`}
+                          className="skin-chip-dot"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </span>
+                    <strong className="skin-name">{skin.name}</strong>
+                    <span className="skin-desc">{skin.subtitle}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <h3 className="drawer-subheading">テーブルスキン</h3>
+            <div className="skin-grid" role="radiogroup" aria-label="テーブルスキン選択">
+              {TABLE_SKINS.map((skin) => {
+                const activeTableId: TableSkinId = resolveTableSkinId(
+                  state.settings.tableSkinId,
+                  state.settings.themeId
+                );
+                const selected = activeTableId === skin.id;
+                return (
+                  <button
+                    key={skin.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className={`skin-card skin-card-compact ${selected ? 'active' : ''}`}
+                    onClick={() =>
+                      onDispatch(
+                        {
+                          type: 'UPDATE_SETTINGS',
+                          patch: {
+                            tableSkinId: skin.id,
+                            themeId: skin.id === 'vegas-crimson' ? 'vegas-gold' : 'classic-green',
+                          },
+                        },
+                        { allowGuestLocalSettings: true }
+                      )
+                    }
+                    data-testid={`table-skin-${skin.id}`}
+                  >
+                    <span className="skin-table-swatch" aria-hidden="true">
+                      <span
+                        className="skin-table-felt"
+                        style={{ backgroundColor: skin.previewHex }}
+                      />
+                      <span
+                        className="skin-table-rail"
+                        style={{ backgroundColor: skin.previewRailHex }}
+                      />
+                    </span>
+                    <strong className="skin-name">{skin.name}</strong>
+                    <span className="skin-desc">{skin.subtitle}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 5. Display Settings */}
           <section className="drawer-section">
             <h3>表示設定</h3>
             <label className="toggle-row">
@@ -703,28 +799,6 @@ export function HostDrawer({
                       { allowGuestLocalSettings: true }
                     )
                   }
-                />
-                <span className="drawer-switch-track" aria-hidden="true" />
-              </span>
-            </label>
-            <label className="toggle-row">
-              <span>ゴールド演出テーマ</span>
-              <span className="drawer-switch">
-                <input
-                  type="checkbox"
-                  checked={state.settings.themeId === 'vegas-gold'}
-                  onChange={(e) =>
-                    onDispatch(
-                      {
-                        type: 'UPDATE_SETTINGS',
-                        patch: {
-                          themeId: e.target.checked ? 'vegas-gold' : 'classic-green',
-                        },
-                      },
-                      { allowGuestLocalSettings: true }
-                    )
-                  }
-                  data-testid="toggle-vip-theme"
                 />
                 <span className="drawer-switch-track" aria-hidden="true" />
               </span>

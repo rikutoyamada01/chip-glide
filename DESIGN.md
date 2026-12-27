@@ -69,11 +69,13 @@
 
 ---
 
-## 5. 3D レンダリング ＆ C/WASM 物理
+## 5. 3D レンダリング・スキン設計 ＆ C/WASM 物理
 
-- **単一 `InstancedMesh`**（最大 256 枚・1 ドローコール、`frustumCulled = false`）。
-- **オンデマンド描画**：C/WASM 物理が静止（`active === 0`）を返したフレームで `requestAnimationFrame` を完全停止。
-- **Web Audio プロシージャル音響**：鋭いアタック（0〜5ms）＋衝突エネルギー連動音量＋±4%ピッチ揺らぎ。Android は `navigator.vibrate()`、iOS は音＋微細なカメラ振動＋80ms ヒットストップによる疑似触覚。
+- **ベベル付き実寸比チップ造形＋額面別 6 プール `InstancedMesh`**（最大 256 枚・最大 6 ドローコール、`frustumCulled = false`）：側面エッジスポット（円筒 UV）と凹みインレイ・額面数字（平面 UV）を分離し、`MeshPhysicalMaterial`（`clearcoat`・`bumpMap`・`metalness`）で質感を再現。
+- **PMREM ポーカールーム IBL ＆ 多層テーブル**：ゼロアセット手続き生成の環境マップ＋1024px ソフトシャドウ、ウール／トランプ柄スピードクロス・木製レーストラック・真鍮トリム・ステッチ入りレザーレール・3D ディーラーボタン（`D` パック）を搭載。
+- **データ駆動スキンレジストリ**：`src/render/chipSkins.ts`（`classic-clay` / `tournament-ceramic` / `obsidian-brass` / `kyoto-urushi`）および `src/render/tableSkins.ts`（`classic-emerald` / `tournament-navy` / `vegas-crimson` / `midnight-obsidian`）で PBR 質感・WASM 物理パラメータ・Web Audio 音響プロファイルを一元管理。
+- **STRIDE=14 C/WASM 剛体物理 ＆ オンデマンド描画**：3D 角速度（ピッチ・ヨー回転・ロール揺れ）・着地エッジ揺れ・横衝突スピン伝達・手元チップシャッフルを実装しつつ、全チップおよびディーラーボタン静止フレームで `requestAnimationFrame` を完全停止（アイドル時 GPU 0%）。
+- **素材連動プロシージャル音響**：スキンごとに基音・非整数倍音比・卓ボディ低音・アタックノイズ帯域を変化させ、クレイ／セラミック／真鍮／漆の音色差を再現。Android は `navigator.vibrate()`、iOS は音＋カメラ振動＋ヒットストップで疑似触覚を提供。
 
 ---
 

@@ -6,6 +6,7 @@ import {
 } from './core/pokerEngine';
 import type {
   ActionType,
+  ChipSkinId,
   GameCommand,
   GameState,
   TableSettings,
@@ -22,6 +23,7 @@ import { StarP2PTransport } from './net/p2pTransport';
 import { parseGameSnapshot } from './net/protocol';
 import type { SonicBand } from './net/sonicPairing';
 import { AppLogger, TelemetryService } from './observability';
+import { getChipSkin } from './render/chipSkins';
 import type { RenderPerfSample } from './render/PokerTable3D';
 import { DevToolsPanel } from './ui/DevToolsPanel';
 import { HostDrawer, type DrawerSectionFocus } from './ui/HostDrawer';
@@ -398,6 +400,8 @@ export function App() {
                 displayInBB: cur.settings.displayInBB,
                 showAllStacks: cur.settings.showAllStacks,
                 themeId: cur.settings.themeId,
+                chipSkinId: cur.settings.chipSkinId,
+                tableSkinId: cur.settings.tableSkinId,
               }
             : parsed.settings;
           const synced: GameState = { ...parsed, settings: mergedSettings, undoStack: [] };
@@ -756,6 +760,12 @@ export function App() {
         metrics={telemetryRef.current!.getSnapshot()}
         audioCtx={soundRef.current!.getContext()}
         onDispatch={dispatchCommand}
+        onPreviewChipSkinSound={(skinId: ChipSkinId) => {
+          const sound = soundRef.current;
+          if (!sound) return;
+          sound.setChipAcousticProfile(getChipSkin(skinId).acoustics);
+          sound.playChipClick(1.05, 2);
+        }}
         onSonicPairingResult={handleSonicPairingResult}
         onBuildDiagnosticJson={buildDiagnosticJson}
         onLeaveRoom={() => handleLeaveRoom(true)}

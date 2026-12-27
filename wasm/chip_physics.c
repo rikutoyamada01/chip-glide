@@ -1,22 +1,25 @@
 #include <stdint.h>
 
 #define MAX_CHIPS 256
-#define STRIDE 10
+#define STRIDE 14
 
-// Per-chip state (10 floats = 40 bytes):
-// [0:x, 1:y, 2:z, 3:vx, 4:vy, 5:vz, 6:rotX, 7:rotZ, 8:denomIdx, 9:groupTag]
-// groupTag: 0=pot, 1=staging, 2=seat/other, 3=sweeping
+// Per-chip state (14 floats = 56 bytes):
+// [0:x, 1:y, 2:z, 3:vx, 4:vy, 5:vz,
+//  6:rotX, 7:rotY, 8:rotZ,
+//  9:omegaX, 10:omegaY, 11:omegaZ,
+//  12:denomIdx, 13:groupTag]
+// groupTag: 0=pot, 1=staging, 2=rack, 3=sweeping
 static float chip_state[MAX_CHIPS * STRIDE];
 static uint32_t chip_count = 0;
 static float last_impact_energy = 0.0f;
 static uint32_t rng_state = 0x9E3779B9u;
 
-// Externalized tunable physics parameters (matching DESIGN.md)
-static float p_gravity = -14.5f;
-static float p_felt_friction = 0.87f;
-static float p_bounce = 0.22f;
-static float p_chip_radius = 0.20f;
-static float p_chip_height = 0.042f;
+// Externalized tunable physics parameters (driven per ChipSkin material profile)
+static float p_gravity = -16.2f;
+static float p_felt_friction = 0.88f;
+static float p_bounce = 0.20f;
+static float p_chip_radius = 0.205f;
+static float p_chip_height = 0.044f;
 
 static float fast_rand(void) {
     rng_state ^= rng_state << 13;
@@ -32,6 +35,12 @@ static float fast_sqrt(float x) {
         g = 0.5f * (g + x / g);
     }
     return g;
+}
+
+static float clampf(float v, float lo, float hi) {
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
 }
 
 __attribute__((export_name("get_state_ptr")))
@@ -73,9 +82,14 @@ int32_t spawn_chip(float x, float y, float z, float denom_idx, float group_tag) 
     chip_state[i + 4] = 0.0f;
     chip_state[i + 5] = 0.0f;
     chip_state[i + 6] = 0.0f;
-    chip_state[i + 7] = 0.0f;
-    chip_state[i + 8] = denom_idx;
-    chip_state[i + 9] = group_tag;
+    // Subtle natural resting yaw variation so edge spots aren't robotically aligned
+    chip_state[i + 7] = fast_rand() * 6.2831853f;
+    chip_state[i + 8] = 0.0f;
+    chip_state[i + 9] = 0.0f;
+    chip_state[i + 10] = 0.0f;
+    chip_state[i + 11] = 0.0f;
+    chip_state[i + 12] = denom_idx;
+    chip_state[i + 13] = group_tag;
     chip_count++;
     return (int32_t)(chip_count - 1);
 }
@@ -92,30 +106,67 @@ int32_t launch_chip(
     chip_state[i + 3] = vx;
     chip_state[i + 4] = vy;
     chip_state[i + 5] = vz;
-    chip_state[i + 6] = (fast_rand() - 0.5f) * 0.35f;
-    chip_state[i + 7] = (fast_rand() - 0.5f) * 0.35f;
+    chip_state[i + 6] = (fast_rand() - 0.5f) * 0.42f;
+    chip_state[i + 8] = (fast_rand() - 0.5f) * 0.42f;
+    // Realistic pitch/yaw/roll spin when tossed onto felt
+    chip_state[i + 9] = (fast_rand() - 0.5f) * 5.2f;
+    chip_state[i + 10] = (fast_rand() - 0.5f) * 11.0f;
+    chip_state[i + 11] = (fast_rand() - 0.5f) * 5.2f;
     return idx;
 }
 
 /**
- * Slides all chips in a given group toward (tx, tz) with clay-chip inertia.
- * If avalanche != 0, adds dramatic all-in spread and lift!
+ * Slides all chips in a given group toward (tx, tz) with clay-chip inertia,
+ * natural yaw spin, and optional dramatic all-in avalanche.
  */
 __attribute__((export_name("glide_group_to")))
 void glide_group_to(float from_tag, float to_tag, float tx, float tz, float power, uint32_t avalanche) {
     for (uint32_t c = 0; c < chip_count; c++) {
         uint32_t i = c * STRIDE;
-        if (chip_state[i + 9] == from_tag) {
+        if (chip_state[i + 13] == from_tag) {
             float dx = tx - chip_state[i + 0];
             float dz = tz - chip_state[i + 2];
-            float spread_x = (fast_rand() - 0.5f) * (avalanche ? 1.8f : 0.45f);
-            float spread_z = (fast_rand() - 0.5f) * (avalanche ? 1.4f : 0.35f);
-            chip_state[i + 3] = (dx + spread_x) * power;
-            chip_state[i + 4] = avalanche ? (1.2f + fast_rand() * 2.2f) : (0.35f + fast_rand() * 0.4f);
-            chip_state[i + 5] = (dz + spread_z) * power;
-            chip_state[i + 6] = (fast_rand() - 0.5f) * (avalanche ? 0.9f : 0.25f);
-            chip_state[i + 7] = (fast_rand() - 0.5f) * (avalanche ? 0.9f : 0.25f);
-            chip_state[i + 9] = to_tag;
+            float height_factor = clampf(chip_state[i + 1] * 2.4f, 0.0f, 1.0f);
+            float spread_x = (fast_rand() - 0.5f) * (avalanche ? 1.85f : 0.42f);
+            float spread_z = (fast_rand() - 0.5f) * (avalanche ? 1.45f : 0.34f);
+
+            // Upper chips in a sliding tower lag/topple slightly forward like real stacks
+            float top_boost = 1.0f + height_factor * (avalanche ? 0.32f : 0.14f);
+            chip_state[i + 3] = (dx + spread_x) * power * top_boost;
+            chip_state[i + 4] = avalanche
+                ? (1.1f + fast_rand() * 2.1f + height_factor * 0.6f)
+                : (0.28f + fast_rand() * 0.35f + height_factor * 0.15f);
+            chip_state[i + 5] = (dz + spread_z) * power * top_boost;
+
+            chip_state[i + 6] = (fast_rand() - 0.5f) * (avalanche ? 0.85f : 0.22f);
+            chip_state[i + 8] = (fast_rand() - 0.5f) * (avalanche ? 0.85f : 0.22f);
+            chip_state[i + 9] = (fast_rand() - 0.5f) * (avalanche ? 7.5f : 2.8f);
+            chip_state[i + 10] = (fast_rand() - 0.5f) * (avalanche ? 13.5f : 6.2f);
+            chip_state[i + 11] = (fast_rand() - 0.5f) * (avalanche ? 7.5f : 2.8f);
+            chip_state[i + 13] = to_tag;
+        }
+    }
+}
+
+/**
+ * Tactile casino "chip riffle / shuffle" hop on the player's own rack (groupTag == 2).
+ * Lifts chips in staggered waves with crisp spin and micro-tilt so they clatter back down.
+ */
+__attribute__((export_name("shuffle_group")))
+void shuffle_group(float group_tag) {
+    uint32_t seq = 0;
+    for (uint32_t c = 0; c < chip_count; c++) {
+        uint32_t i = c * STRIDE;
+        if (chip_state[i + 13] == group_tag) {
+            float wave = (float)(seq % 5) * 0.22f;
+            float side = (seq & 1u) ? 1.0f : -1.0f;
+            chip_state[i + 4] = 1.65f + wave + fast_rand() * 0.45f;
+            chip_state[i + 3] += side * (0.08f + fast_rand() * 0.08f);
+            chip_state[i + 5] += (fast_rand() - 0.5f) * 0.12f;
+            chip_state[i + 9] = side * (2.6f + fast_rand() * 2.0f);
+            chip_state[i + 10] = (fast_rand() - 0.5f) * 7.5f;
+            chip_state[i + 11] = -side * (2.2f + fast_rand() * 1.8f);
+            seq++;
         }
     }
 }
@@ -125,7 +176,7 @@ void clear_group(float tag) {
     uint32_t write_idx = 0;
     for (uint32_t c = 0; c < chip_count; c++) {
         uint32_t ri = c * STRIDE;
-        if (chip_state[ri + 9] != tag) {
+        if (chip_state[ri + 13] != tag) {
             if (write_idx != c) {
                 uint32_t wi = write_idx * STRIDE;
                 for (uint32_t k = 0; k < STRIDE; k++) {
@@ -142,12 +193,12 @@ __attribute__((export_name("step_physics")))
 uint32_t step_physics(float dt) {
     if (dt > 0.05f) dt = 0.05f;
     const float half_h = p_chip_height * 0.5f;
-    const float min_dist = p_chip_radius * 1.92f;
+    const float min_dist = p_chip_radius * 1.96f;
     const float min_dist_sq = min_dist * min_dist;
     uint32_t active = 0;
     last_impact_energy = 0.0f;
 
-    // 1. Integrate motion + felt collision + table rail boundary
+    // 1. Integrate linear + angular motion, felt bounce, edge wobble, and rail collision
     for (uint32_t c = 0; c < chip_count; c++) {
         uint32_t i = c * STRIDE;
         float x = chip_state[i + 0];
@@ -157,39 +208,69 @@ uint32_t step_physics(float dt) {
         float vy = chip_state[i + 4];
         float vz = chip_state[i + 5];
         float rx = chip_state[i + 6];
-        float rz = chip_state[i + 7];
+        float ry = chip_state[i + 7];
+        float rz = chip_state[i + 8];
+        float wx = chip_state[i + 9];
+        float wy = chip_state[i + 10];
+        float wz = chip_state[i + 11];
 
         vy += p_gravity * dt;
         x += vx * dt;
         y += vy * dt;
         z += vz * dt;
 
-        // Felt surface collision
-        if (y < half_h) {
-            if (vy < -0.35f) {
+        // Integrate 3D spin & tilt
+        rx = clampf(rx + wx * dt, -1.25f, 1.25f);
+        ry += wy * dt;
+        rz = clampf(rz + wz * dt, -1.25f, 1.25f);
+
+        // Air angular drag
+        wx *= 0.985f;
+        wy *= 0.992f;
+        wz *= 0.985f;
+
+        // Felt surface collision with edge-catch wobble
+        float tilt_lift = (rx < 0.0f ? -rx : rx) + (rz < 0.0f ? -rz : rz);
+        float floor_y = half_h + clampf(tilt_lift * p_chip_radius * 0.35f, 0.0f, 0.06f);
+
+        if (y < floor_y) {
+            if (vy < -0.32f) {
                 float impact = -vy;
                 if (impact > last_impact_energy) last_impact_energy = impact;
                 vy = -vy * p_bounce;
+                // Edge bounce induces subtle realistic wobble torque
+                wx = -rx * 9.0f + (fast_rand() - 0.5f) * impact * 0.9f;
+                wz = -rz * 9.0f + (fast_rand() - 0.5f) * impact * 0.9f;
+                wy *= 0.84f;
             } else {
                 vy = 0.0f;
+                // Self-righting spring + damping on felt (subtle settling flutter)
+                wx = (wx - rx * 28.0f * dt) * 0.78f;
+                wz = (wz - rz * 28.0f * dt) * 0.78f;
+                rx *= 0.80f;
+                rz *= 0.80f;
+                wy *= p_felt_friction;
             }
-            y = half_h;
+            y = floor_y;
             vx *= p_felt_friction;
             vz *= p_felt_friction;
-            rx *= 0.72f;
-            rz *= 0.72f;
         }
 
-        // Elliptical table rail soft bounce (x/2.2)^2 + (z/3.0)^2 <= 1
-        float nx = x / 2.15f;
-        float nz = z / 2.95f;
+        // Elliptical inner table rail soft cushion bounce
+        float nx = x / 2.12f;
+        float nz = z / 2.92f;
         float r2 = nx * nx + nz * nz;
         if (r2 > 1.0f) {
             float inv = 1.0f / fast_sqrt(r2);
             x *= inv;
             z *= inv;
-            vx *= -0.35f;
-            vz *= -0.35f;
+            vx *= -0.40f;
+            vz *= -0.40f;
+            wy += (vx - vz) * 1.4f;
+            float rail_hit = fast_sqrt(vx * vx + vz * vz);
+            if (rail_hit > 0.45f && rail_hit > last_impact_energy) {
+                last_impact_energy = rail_hit * 0.7f;
+            }
         }
 
         chip_state[i + 0] = x;
@@ -199,10 +280,14 @@ uint32_t step_physics(float dt) {
         chip_state[i + 4] = vy;
         chip_state[i + 5] = vz;
         chip_state[i + 6] = rx;
-        chip_state[i + 7] = rz;
+        chip_state[i + 7] = ry;
+        chip_state[i + 8] = rz;
+        chip_state[i + 9] = wx;
+        chip_state[i + 10] = wy;
+        chip_state[i + 11] = wz;
     }
 
-    // 2. Pairwise cylinder stacking & lateral bump resolution
+    // 2. Pairwise cylinder stacking & lateral impulse + spin transfer
     for (uint32_t a = 0; a < chip_count; a++) {
         uint32_t ia = a * STRIDE;
         for (uint32_t b = a + 1; b < chip_count; b++) {
@@ -216,52 +301,90 @@ uint32_t step_physics(float dt) {
                 float abs_dy = dy < 0.0f ? -dy : dy;
 
                 // Vertical stacking if roughly aligned
-                if (dist_sq < (p_chip_radius * p_chip_radius * 0.9f) && abs_dy < p_chip_height) {
+                if (dist_sq < (p_chip_radius * p_chip_radius * 0.92f) && abs_dy < p_chip_height) {
                     if (chip_state[ib + 1] >= chip_state[ia + 1]) {
                         chip_state[ib + 1] = chip_state[ia + 1] + p_chip_height;
-                        if (chip_state[ib + 4] < -0.3f) {
+                        if (chip_state[ib + 4] < -0.28f) {
                             float imp = -chip_state[ib + 4];
                             if (imp > last_impact_energy) last_impact_energy = imp;
                         }
                         if (chip_state[ib + 4] < 0.0f) chip_state[ib + 4] = 0.0f;
-                        chip_state[ib + 3] *= 0.82f;
-                        chip_state[ib + 5] *= 0.82f;
+                        // Clay-on-clay friction settles stacked chips cleanly
+                        chip_state[ib + 3] *= 0.80f;
+                        chip_state[ib + 5] *= 0.80f;
+                        chip_state[ib + 6] *= 0.72f;
+                        chip_state[ib + 8] *= 0.72f;
+                        chip_state[ib + 9] *= 0.68f;
+                        chip_state[ib + 10] *= 0.75f;
+                        chip_state[ib + 11] *= 0.68f;
                     } else {
                         chip_state[ia + 1] = chip_state[ib + 1] + p_chip_height;
                         if (chip_state[ia + 4] < 0.0f) chip_state[ia + 4] = 0.0f;
+                        chip_state[ia + 3] *= 0.80f;
+                        chip_state[ia + 5] *= 0.80f;
                     }
-                } else if (abs_dy < p_chip_height * 0.85f) {
-                    // Lateral collision bump
+                } else if (abs_dy < p_chip_height * 0.88f) {
+                    // Lateral rigid-body collision bump + momentum & spin transfer
                     float dist = fast_sqrt(dist_sq + 0.0001f);
-                    float overlap = (min_dist - dist) * 0.42f;
-                    float px = (dx / dist) * overlap;
-                    float pz = (dz / dist) * overlap;
-                    chip_state[ia + 0] -= px;
-                    chip_state[ia + 2] -= pz;
-                    chip_state[ib + 0] += px;
-                    chip_state[ib + 2] += pz;
+                    float nx_c = dx / dist;
+                    float nz_c = dz / dist;
+                    float overlap = (min_dist - dist) * 0.44f;
+
+                    chip_state[ia + 0] -= nx_c * overlap;
+                    chip_state[ia + 2] -= nz_c * overlap;
+                    chip_state[ib + 0] += nx_c * overlap;
+                    chip_state[ib + 2] += nz_c * overlap;
+
+                    // Relative velocity along contact normal
+                    float rvx = chip_state[ib + 3] - chip_state[ia + 3];
+                    float rvz = chip_state[ib + 5] - chip_state[ia + 5];
+                    float vn = rvx * nx_c + rvz * nz_c;
+                    if (vn < 0.0f) {
+                        float j = -(1.0f + p_bounce) * vn * 0.45f;
+                        chip_state[ia + 3] -= nx_c * j;
+                        chip_state[ia + 5] -= nz_c * j;
+                        chip_state[ib + 3] += nx_c * j;
+                        chip_state[ib + 5] += nz_c * j;
+
+                        // Glancing impact induces realistic yaw spin!
+                        float vt = -rvx * nz_c + rvz * nx_c;
+                        chip_state[ia + 10] += vt * 1.4f;
+                        chip_state[ib + 10] -= vt * 1.4f;
+
+                        float impact = -vn;
+                        if (impact > 0.35f && impact > last_impact_energy) {
+                            last_impact_energy = impact;
+                        }
+                    }
                 }
             }
         }
     }
 
-    // 3. Sleep check (returns 0 when all chips are settled -> stops WebGL loop!)
+    // 3. Sleep check (returns 0 when every chip is settled -> stops WebGL loop at 0% GPU!)
     for (uint32_t c = 0; c < chip_count; c++) {
         uint32_t i = c * STRIDE;
         float speed_sq =
             chip_state[i + 3] * chip_state[i + 3] +
             chip_state[i + 4] * chip_state[i + 4] +
             chip_state[i + 5] * chip_state[i + 5];
-        float rot_sq =
+        float tilt_sq =
             chip_state[i + 6] * chip_state[i + 6] +
-            chip_state[i + 7] * chip_state[i + 7];
+            chip_state[i + 8] * chip_state[i + 8];
+        float omega_sq =
+            chip_state[i + 9] * chip_state[i + 9] +
+            chip_state[i + 10] * chip_state[i + 10] +
+            chip_state[i + 11] * chip_state[i + 11];
 
-        if (speed_sq < 0.0004f && rot_sq < 0.0004f) {
+        if (speed_sq < 0.0004f && tilt_sq < 0.0005f && omega_sq < 0.002f) {
             chip_state[i + 3] = 0.0f;
             chip_state[i + 4] = 0.0f;
             chip_state[i + 5] = 0.0f;
             chip_state[i + 6] = 0.0f;
-            chip_state[i + 7] = 0.0f;
+            chip_state[i + 8] = 0.0f;
+            chip_state[i + 9] = 0.0f;
+            chip_state[i + 10] = 0.0f;
+            chip_state[i + 11] = 0.0f;
         } else {
             active = 1;
         }

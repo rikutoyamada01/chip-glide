@@ -73,6 +73,18 @@ export interface HandSummary {
   timestamp: number;
 }
 
+export type ChipSkinId =
+  | 'classic-clay'
+  | 'tournament-ceramic'
+  | 'obsidian-brass'
+  | 'kyoto-urushi';
+
+export type TableSkinId =
+  | 'classic-emerald'
+  | 'tournament-navy'
+  | 'vegas-crimson'
+  | 'midnight-obsidian';
+
 export interface TableSettings {
   initialStack: number;
   smallBlind: number;
@@ -81,6 +93,8 @@ export interface TableSettings {
   displayInBB: boolean;
   compactMode: boolean;
   themeId: 'classic-green' | 'vegas-gold';
+  chipSkinId?: ChipSkinId;
+  tableSkinId?: TableSkinId;
 }
 
 export interface AllInEvent {

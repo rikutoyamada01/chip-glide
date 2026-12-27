@@ -10,7 +10,9 @@ import {
 import { computeTableStats, formatActionJa } from '../core/playerStats';
 import { isContestedPot } from '../core/sidePots';
 import type { ActionType, GameState, Player } from '../core/types';
+import { DEFAULT_CHIP_SKIN_ID, getChipSkin } from '../render/chipSkins';
 import { PokerTable3D, type RenderPerfSample } from '../render/PokerTable3D';
+import { resolveTableSkinId } from '../render/tableSkins';
 import type { SoundEngine } from '../audio/soundEngine';
 import type { DrawerSectionFocus } from './HostDrawer';
 
@@ -223,9 +225,17 @@ export function TableView({
       onWebGLContextRestored: () => onWebGLContextRestored?.(),
     });
     table3dRef.current = t3d;
+    const initialChipSkinId = state.settings.chipSkinId ?? DEFAULT_CHIP_SKIN_ID;
+    const initialTableSkinId = resolveTableSkinId(
+      state.settings.tableSkinId,
+      state.settings.themeId
+    );
+    sound.setChipAcousticProfile(getChipSkin(initialChipSkinId).acoustics);
+
     void t3d.init().then((ok) => {
       onWasmInitResult?.(ok);
-      t3d.setTheme(state.settings.themeId);
+      t3d.setChipSkin(initialChipSkinId);
+      t3d.setTableSkin(initialTableSkinId);
       t3d.resetTableChips(getTotalPot(state), localPlayer.stack);
     });
     return () => {
@@ -246,9 +256,39 @@ export function TableView({
     table3dRef.current?.syncMyChipStacks(remainingPreviewStack);
   }, [remainingPreviewStack]);
 
+  const activeChipSkinId = state.settings.chipSkinId ?? DEFAULT_CHIP_SKIN_ID;
+  const activeTableSkinId = resolveTableSkinId(
+    state.settings.tableSkinId,
+    state.settings.themeId
+  );
+
   useEffect(() => {
-    table3dRef.current?.setTheme(state.settings.themeId);
-  }, [state.settings.themeId]);
+    sound.setChipAcousticProfile(getChipSkin(activeChipSkinId).acoustics);
+    table3dRef.current?.setChipSkin(activeChipSkinId);
+  }, [activeChipSkinId, sound]);
+
+  useEffect(() => {
+    table3dRef.current?.setTableSkin(activeTableSkinId);
+  }, [activeTableSkinId]);
+
+  // Glide 3D Ceramic Dealer Button puck smoothly to whoever holds the dealer seat
+  useEffect(() => {
+    const dealerPlayer = state.players.find((p) => p.seatIndex === state.dealerSeatIndex);
+    if (!dealerPlayer) return;
+    if (dealerPlayer.id === localPlayer.id) {
+      table3dRef.current?.setDealerButtonPosition(-0.82, 1.56, state.handNumber <= 1);
+    } else {
+      const oppIdx = opponents.findIndex((o) => o.id === dealerPlayer.id);
+      if (oppIdx >= 0) {
+        const pos = getSeatPos(oppIdx, opponents.length);
+        table3dRef.current?.setDealerButtonPosition(
+          pos.x3d * 0.72,
+          pos.z3d * 0.72 + 0.22,
+          state.handNumber <= 1
+        );
+      }
+    }
+  }, [state.dealerSeatIndex, state.handNumber, state.players, localPlayer.id, opponents]);
 
   // Synchronize 3D pot & animate opponent actions cleanly (never replay stale tosses on Undo/Abort!)
   useEffect(() => {
@@ -494,10 +534,16 @@ export function TableView({
     };
   };
 
-  // Direct 3D Chip-Pile Pointer Interaction (Sketch-faithful Shift-Lever UI!)
+  // Direct 3D Chip-Pile Pointer Interaction (Shift-Lever Raise + Idle Chip Shuffle!)
   const handleChipPadPointerDown = (e: React.PointerEvent) => {
-    if (!isMyTurn) return;
     sound.unlock();
+    if (!isMyTurn) {
+      if (localPlayer.stack > 0) {
+        table3dRef.current?.shuffleMyRack();
+        sound.playChipShuffle();
+      }
+      return;
+    }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     const startPos = { x: e.clientX, y: e.clientY };
     pointerStartRef.current = startPos;

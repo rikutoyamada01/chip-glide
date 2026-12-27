@@ -36,6 +36,8 @@ export const DEFAULT_SETTINGS: TableSettings = {
   displayInBB: false,
   compactMode: false,
   themeId: 'classic-green',
+  chipSkinId: 'classic-clay',
+  tableSkinId: 'classic-emerald',
 };
 
 function fail(state: GameState, code: EngineErrorCode, message: string): TransitionResult {

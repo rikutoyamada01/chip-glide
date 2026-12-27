@@ -1,16 +1,21 @@
+import { getChipSkin, DEFAULT_CHIP_SKIN_ID, type ChipAcousticProfile } from '../render/chipSkins';
+
 /**
- * Procedural Web Audio Clay-Chip Sound & Haptics Engine (Zero external audio assets)
- * Follows DESIGN.md: sharp attack (0-5ms), controlled decay, natural pitch jitter,
- * and progressive pitch climb when stacking raises.
+ * Procedural Web Audio Material-Coupled Chip Sound & Haptics Engine
+ * Synthesizes dual-partial modal resonance + table body thud + filtered transient click,
+ * dynamically shaped by the active ChipSkin's acoustic profile (Clay / Ceramic / Brass / Urushi).
  */
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private profile: ChipAcousticProfile = getChipSkin(DEFAULT_CHIP_SKIN_ID).acoustics;
 
   public unlock(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     if (!this.ctx) {
-      const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const Ctor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (Ctor) {
         this.ctx = new Ctor();
       }
@@ -23,6 +28,10 @@ export class SoundEngine {
 
   public getContext(): AudioContext | null {
     return this.unlock();
+  }
+
+  public setChipAcousticProfile(profile: ChipAcousticProfile): void {
+    this.profile = profile;
   }
 
   public setMuted(m: boolean): void {
@@ -44,57 +53,109 @@ export class SoundEngine {
   }
 
   /**
-   * Crisp clay chip clack with impact energy scaling & stacking pitch climb
+   * Material-accurate chip clack:
+   * Layer 1: Primary modal ring (baseFreqHz)
+   * Layer 2: Material overtone partial (baseFreqHz * overtoneRatio -> metallic / ceramic / lacquer character)
+   * Layer 3: Low felt-table body thud (thudFreqHz)
+   * Layer 4: High-frequency impact transient burst (noiseFreqHz / noiseQ)
    */
   public playChipClick(intensity = 1, stackStep = 0): void {
     if (this.muted) return;
     const ctx = this.unlock();
     if (!ctx) return;
 
+    const p = this.profile;
     const now = ctx.currentTime;
-    const jitter = 0.96 + Math.random() * 0.08;
-    const climb = Math.pow(1.035, Math.min(stackStep, 16));
-    const baseFreq = 2650 * jitter * climb;
-    const gainLevel = Math.min(0.32, 0.09 + intensity * 0.14);
+    const jitter = 0.965 + Math.random() * 0.07;
+    const climb = Math.pow(1.032, Math.min(stackStep, 16));
+    const baseFreq = p.baseFreqHz * jitter * climb;
+    const gainLevel = Math.min(0.32, 0.085 + intensity * 0.135);
+    const decay = p.decaySec;
 
-    // Sharp ceramic/clay resonance ping
-    const osc = ctx.createOscillator();
-    const oscGain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(baseFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.62, now + 0.045);
+    // Layer 1: Primary modal body resonance
+    const osc1 = ctx.createOscillator();
+    const osc1Gain = ctx.createGain();
+    osc1.type = 'triangle';
+    osc1.frequency.setValueAtTime(baseFreq, now);
+    osc1.frequency.exponentialRampToValueAtTime(baseFreq * 0.72, now + decay);
 
-    oscGain.gain.setValueAtTime(0.0001, now);
-    oscGain.gain.linearRampToValueAtTime(gainLevel, now + 0.002);
-    oscGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+    osc1Gain.gain.setValueAtTime(0.0001, now);
+    osc1Gain.gain.linearRampToValueAtTime(gainLevel, now + 0.0018);
+    osc1Gain.gain.exponentialRampToValueAtTime(0.0001, now + decay + 0.012);
 
-    osc.connect(oscGain);
-    oscGain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.06);
+    osc1.connect(osc1Gain);
+    osc1Gain.connect(ctx.destination);
+    osc1.start(now);
+    osc1.stop(now + decay + 0.018);
 
-    // Short high-frequency transient click
-    const noiseLen = Math.floor(ctx.sampleRate * 0.025);
+    // Layer 2: Material overtone partial (distinguishes Brass vs Ceramic vs Clay vs Urushi)
+    const osc2 = ctx.createOscillator();
+    const osc2Gain = ctx.createGain();
+    osc2.type = 'sine';
+    const overtoneFreq = Math.min(11500, baseFreq * p.overtoneRatio);
+    osc2.frequency.setValueAtTime(overtoneFreq, now);
+    osc2.frequency.exponentialRampToValueAtTime(overtoneFreq * 0.88, now + decay * 1.15);
+
+    osc2Gain.gain.setValueAtTime(0.0001, now);
+    osc2Gain.gain.linearRampToValueAtTime(gainLevel * p.overtoneGain, now + 0.0015);
+    osc2Gain.gain.exponentialRampToValueAtTime(0.0001, now + decay * 1.25);
+
+    osc2.connect(osc2Gain);
+    osc2Gain.connect(ctx.destination);
+    osc2.start(now);
+    osc2.stop(now + decay * 1.3);
+
+    // Layer 3: Subtle low-end table weight thud
+    if (p.thudGain > 0.01) {
+      const thud = ctx.createOscillator();
+      const thudGain = ctx.createGain();
+      thud.type = 'sine';
+      thud.frequency.setValueAtTime(p.thudFreqHz * jitter, now);
+      thud.frequency.exponentialRampToValueAtTime(p.thudFreqHz * 0.48, now + 0.036);
+      thudGain.gain.setValueAtTime(0.0001, now);
+      thudGain.gain.linearRampToValueAtTime(gainLevel * p.thudGain * 2.1, now + 0.002);
+      thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
+      thud.connect(thudGain);
+      thudGain.connect(ctx.destination);
+      thud.start(now);
+      thud.stop(now + 0.048);
+    }
+
+    // Layer 4: Crisp contact transient click
+    const noiseLen = Math.floor(ctx.sampleRate * 0.024);
     const buffer = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < noiseLen; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (noiseLen * 0.2));
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (noiseLen * 0.18));
     }
     const noise = ctx.createBufferSource();
     noise.buffer = buffer;
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = 4200 * jitter;
-    filter.Q.value = 2.4;
+    filter.frequency.value = p.noiseFreqHz * jitter;
+    filter.Q.value = p.noiseQ;
 
     const nGain = ctx.createGain();
-    nGain.gain.value = gainLevel * 0.9;
+    nGain.gain.value = gainLevel * 0.85;
     noise.connect(filter);
     filter.connect(nGain);
     nGain.connect(ctx.destination);
     noise.start(now);
 
     this.vibrate(10);
+  }
+
+  /**
+   * Tactile riffle-shuffle cascade when the player taps their own chip stack
+   */
+  public playChipShuffle(): void {
+    if (this.muted) return;
+    [0, 38, 72, 108, 152, 196].forEach((ms, i) => {
+      window.setTimeout(() => {
+        this.playChipClick(0.52 + i * 0.06, i);
+      }, ms);
+    });
+    this.vibrate([8, 28, 8, 28, 12]);
   }
 
   /**
@@ -238,7 +299,7 @@ export class SoundEngine {
   }
 
   /**
-   * Dramatic All-In bass thump + cascading clay chips
+   * Dramatic All-In bass thump + cascading material-accurate chips
    */
   public playAllInImpact(): void {
     if (this.muted) return;
@@ -260,7 +321,6 @@ export class SoundEngine {
     sub.stop(now + 0.44);
 
     this.playFeltGlide(true);
-    // Cascading chip clacks
     [0.05, 0.11, 0.16, 0.22, 0.29].forEach((delay, i) => {
       window.setTimeout(() => this.playChipClick(1.2, i * 2), delay * 1000);
     });

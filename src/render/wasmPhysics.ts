@@ -24,6 +24,7 @@ export interface WasmPhysicsExports {
     power: number,
     avalanche: number
   ) => void;
+  shuffle_group: (groupTag: number) => void;
   clear_group: (tag: number) => void;
   step_physics: (dt: number) => number;
   consume_impact_energy: () => number;
@@ -39,7 +40,7 @@ function resolveDefaultWasmUrl(): string {
 export class ChipPhysicsBridge {
   private exports: WasmPhysicsExports | null = null;
   private stateView: Float32Array | null = null;
-  private stride = 10;
+  private stride = 14;
 
   public async init(wasmUrl = resolveDefaultWasmUrl()): Promise<boolean> {
     try {
@@ -81,6 +82,10 @@ export class ChipPhysicsBridge {
     return this.stateView;
   }
 
+  public setParams(gravity: number, friction: number, bounce: number): void {
+    this.exports?.set_params(gravity, friction, bounce);
+  }
+
   public reset(): void {
     this.exports?.reset_chips();
   }
@@ -111,6 +116,10 @@ export class ChipPhysicsBridge {
     avalanche = false
   ): void {
     this.exports?.glide_group_to(fromTag, toTag, tx, tz, power, avalanche ? 1 : 0);
+  }
+
+  public shuffleGroup(groupTag: number): void {
+    this.exports?.shuffle_group(groupTag);
   }
 
   public clearGroup(tag: number): void {
