@@ -10,7 +10,7 @@ export function TabsList({
 }: ComponentPropsWithoutRef<typeof TabsPrimitive.List>) {
   return (
     <TabsPrimitive.List
-      className={cn('flex flex-col gap-1.5', className)}
+      className={cn('flex flex-col gap-1', className)}
       {...props}
     />
   );
@@ -24,7 +24,7 @@ export function TabsTrigger({
     <TabsPrimitive.Trigger
       className={cn(
         'relative w-full text-left rounded-lg transition-colors duration-200',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-surface-0',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface',
         'cursor-pointer',
         className,
       )}
@@ -40,7 +40,7 @@ export function TabsContent({
   return (
     <TabsPrimitive.Content
       className={cn(
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded-xl',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-xl',
         className,
       )}
       {...props}

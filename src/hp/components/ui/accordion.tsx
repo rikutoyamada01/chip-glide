@@ -11,7 +11,7 @@ export function AccordionItem({
 }: ComponentPropsWithoutRef<typeof AccordionPrimitive.Item>) {
   return (
     <AccordionPrimitive.Item
-      className={cn('border-b border-hairline', className)}
+      className={cn('border-b border-border', className)}
       {...props}
     />
   );
@@ -26,21 +26,20 @@ export function AccordionTrigger({
     <AccordionPrimitive.Header className="flex">
       <AccordionPrimitive.Trigger
         className={cn(
-          'group flex flex-1 items-center justify-between gap-6 py-5 text-left text-[15px] sm:text-base font-medium text-ink',
-          'transition-colors duration-200 hover:text-gold',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-surface-0 rounded-sm',
+          'group flex flex-1 items-center justify-between gap-6 py-5 text-left text-base font-medium text-ink',
+          'transition-colors duration-200 hover:text-accent',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface-subtle rounded-xs',
           'cursor-pointer',
           className,
         )}
         {...props}
       >
         <span>{children}</span>
-        <span
+        <Plus
           aria-hidden="true"
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-hairline bg-surface-1 text-muted transition-[transform,border-color,color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:border-[#345C49] group-hover:text-ink group-data-[state=open]:rotate-45 group-data-[state=open]:border-gold/50 group-data-[state=open]:text-gold"
-        >
-          <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-        </span>
+          className="h-4 w-4 shrink-0 text-ink-muted transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:text-ink group-data-[state=open]:rotate-45 group-data-[state=open]:text-accent"
+          strokeWidth={1.75}
+        />
       </AccordionPrimitive.Trigger>
     </AccordionPrimitive.Header>
   );
@@ -53,10 +52,10 @@ export function AccordionContent({
 }: ComponentPropsWithoutRef<typeof AccordionPrimitive.Content>) {
   return (
     <AccordionPrimitive.Content
-      className="hp-accordion-content overflow-hidden text-sm sm:text-[15px] leading-relaxed text-muted"
+      className="hp-accordion-content overflow-hidden text-[15px] leading-relaxed text-ink-secondary"
       {...props}
     >
-      <div className={cn('pb-6 pr-10', className)}>{children}</div>
+      <div className={cn('pb-6 pr-8 max-w-[62ch]', className)}>{children}</div>
     </AccordionPrimitive.Content>
   );
 }

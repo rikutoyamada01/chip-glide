@@ -16,24 +16,24 @@ export function SheetContent({
 }: ComponentPropsWithoutRef<typeof DialogPrimitive.Content>) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="hp-sheet-overlay fixed inset-0 z-50 bg-[#040B08]/75 backdrop-blur-xs" />
+      <DialogPrimitive.Overlay className="hp-sheet-overlay fixed inset-0 z-50 bg-overlay" />
       <DialogPrimitive.Content
         className={cn(
-          'hp-sheet-content fixed inset-y-0 right-0 z-50 flex w-[min(86vw,340px)] flex-col border-l border-hairline bg-surface-0 p-6 shadow-2xl',
+          'hp-sheet-content hp-sheet-shadow fixed inset-y-0 right-0 z-50 flex w-[min(86vw,340px)] flex-col border-l border-border bg-bg p-6',
           'focus:outline-none',
           className,
         )}
         {...props}
       >
-        <div className="flex items-center justify-between border-b border-hairline pb-4">
-          <span className="font-display text-sm font-semibold tracking-[0.14em] text-ink">
-            CHIP GLIDE
+        <div className="flex items-center justify-between border-b border-border pb-4">
+          <span className="font-display text-base font-semibold tracking-tight text-ink">
+            Chip Glide
           </span>
           <DialogPrimitive.Close
             aria-label="メニューを閉じる"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-hairline bg-surface-1 text-muted transition-colors hover:border-[#345C49] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold cursor-pointer"
+            className="flex h-9 w-9 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
           >
-            <X className="h-4 w-4" strokeWidth={1.75} />
+            <X className="h-5 w-5" strokeWidth={1.75} />
           </DialogPrimitive.Close>
         </div>
         {children}

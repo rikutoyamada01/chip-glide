@@ -1,25 +1,8 @@
-import {
-  ArrowRight,
-  ArrowUpRight,
-  Cpu,
-  Menu,
-  Play,
-  Radio,
-  ShieldCheck,
-  Smartphone,
-} from 'lucide-react';
-import {
-  MotionConfig,
-  motion,
-  useReducedMotion,
-  useScroll,
-  useTransform,
-} from 'motion/react';
-import { useRef, useState } from 'react';
-import { BrandMark } from './components/BrandMark';
+import { Menu } from 'lucide-react';
+import { MotionConfig, motion, useReducedMotion } from 'motion/react';
+import { useState } from 'react';
 import { DeviceFrame } from './components/DeviceFrame';
 import { LiveStage } from './components/LiveStage';
-import { StatementBand } from './components/StatementBand';
 import {
   Accordion,
   AccordionContent,
@@ -35,132 +18,50 @@ import {
   SheetTitle,
   SheetTrigger,
 } from './components/ui/sheet';
-import {
-  ARCHITECTURE_FEATURES,
-  type ArchitectureFeature,
-  CHIP_DENOMINATIONS,
-  FAQ_ITEMS,
-  FLOW_STEPS,
-} from './data/content';
+import { FAQ_ITEMS, HOW_TO_PLAY_STEPS, PLAYER_BENEFITS } from './data/content';
 
 const KOWALSKI_EASE = [0.22, 1, 0.36, 1] as const;
 
 const NAV_LINKS = [
-  { href: '#experience', label: '実機体験' },
-  { href: '#architecture', label: '設計仕様' },
-  { href: '#flow', label: '遊び方' },
-  { href: '#faq', label: 'FAQ' },
+  { href: '#screens', label: '画面を見る' },
+  { href: '#reasons', label: '特長' },
+  { href: '#how-to-play', label: '遊び方' },
+  { href: '#faq', label: 'よくある質問' },
 ] as const;
-
-function FeatureIcon({ kind }: { kind: ArchitectureFeature['icon'] }) {
-  const props = { className: 'h-4 w-4 text-gold', strokeWidth: 1.75 };
-  switch (kind) {
-    case 'cpu':
-      return <Cpu {...props} />;
-    case 'shield':
-      return <ShieldCheck {...props} />;
-    case 'radio':
-      return <Radio {...props} />;
-    case 'smartphone':
-      return <Smartphone {...props} />;
-  }
-}
-
-function HeroVisual() {
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const reduceMotion = useReducedMotion();
-  const { scrollYProgress } = useScroll({
-    target: stageRef,
-    offset: ['start start', 'end start'],
-  });
-
-  const frontY = useTransform(scrollYProgress, [0, 1], [0, -24]);
-  const backY = useTransform(scrollYProgress, [0, 1], [0, 26]);
-
-  return (
-    <div
-      ref={stageRef}
-      className="relative mx-auto flex w-full max-w-[440px] items-center justify-center pt-4 lg:pt-0"
-    >
-      {/* Recessed secondary device (desktop / tablet only) for physical depth */}
-      <motion.div
-        aria-hidden="true"
-        style={{ y: reduceMotion ? 0 : backY }}
-        initial={reduceMotion ? false : { opacity: 0, x: 18, rotate: 5 }}
-        animate={{ opacity: 0.84, x: 0, rotate: 4 }}
-        transition={{ duration: 0.65, delay: 0.16, ease: KOWALSKI_EASE }}
-        className="pointer-events-none absolute -right-2 top-12 hidden w-[238px] sm:block lg:-right-4 xl:-right-6"
-      >
-        <DeviceFrame elevated={false}>
-          <img
-            src="./images/hp-settlement.webp"
-            alt=""
-            width={540}
-            height={1169}
-            loading="eager"
-            decoding="async"
-            className="h-full w-full object-cover brightness-90"
-          />
-        </DeviceFrame>
-      </motion.div>
-
-      {/* Primary foreground hardware phone */}
-      <motion.div
-        style={{ y: reduceMotion ? 0 : frontY }}
-        initial={reduceMotion ? false : { opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.55, delay: 0.08, ease: KOWALSKI_EASE }}
-        className="relative z-10 w-full max-w-[268px] sm:-translate-x-10 sm:max-w-[286px]"
-      >
-        <DeviceFrame elevated>
-          <img
-            src="./images/hp-glide.webp"
-            alt="Chip Glideの3Dポーカーテーブル画面。手元のクレイチップを上に滑らせてレイズ額を調整している様子"
-            width={540}
-            height={1169}
-            loading="eager"
-            decoding="async"
-            className="h-full w-full object-cover"
-          />
-        </DeviceFrame>
-      </motion.div>
-    </div>
-  );
-}
 
 export function LandingPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const reduceMotion = useReducedMotion();
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-surface-0 text-ink">
-        {/* Skip link for keyboard navigation */}
+      <div className="min-h-screen bg-bg text-ink">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-gold focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#08120D]"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-accent-ink"
         >
           本文へスキップ
         </a>
 
-        {/* Minimal Sticky Navigation */}
-        <header className="sticky top-0 z-40 border-b border-hairline bg-surface-0/88 backdrop-blur-md">
+        {/* Clean single-row header — typographic wordmark, no cartoon icon, no arrow spam */}
+        <header className="sticky top-0 z-40 border-b border-border bg-bg/92 backdrop-blur-sm">
           <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
             <a
               href="#top"
-              className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded-md"
+              className="font-display text-lg font-semibold tracking-[-0.02em] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-xs"
             >
-              <BrandMark />
-              <span className="font-display text-[15px] font-semibold tracking-[0.14em] text-ink">
-                CHIP GLIDE
-              </span>
+              Chip Glide
             </a>
 
-            <nav aria-label="メインナビゲーション" className="hidden items-center gap-7 md:flex">
+            <nav
+              aria-label="メインナビゲーション"
+              className="hidden items-center gap-7 md:flex"
+            >
               {NAV_LINKS.map((link) => (
                 <a
                   key={link.href}
                   href={link.href}
-                  className="text-sm font-medium text-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded-xs"
+                  className="text-sm text-ink-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-xs"
                 >
                   {link.label}
                 </a>
@@ -168,34 +69,37 @@ export function LandingPage() {
             </nav>
 
             <div className="flex items-center gap-2.5">
-              <LinkButton href="./app/" variant="primary" size="sm" className="hidden sm:inline-flex">
-                <span>卓を開く</span>
-                <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={2.2} />
+              <LinkButton
+                href="./app/"
+                variant="primary"
+                size="sm"
+                className="hidden sm:inline-flex"
+              >
+                卓を開く
               </LinkButton>
 
-              {/* Mobile Radix Sheet trigger */}
               <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
                 <SheetTrigger asChild>
                   <button
                     type="button"
                     aria-label="メニューを開く"
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-hairline bg-surface-1 text-ink transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold md:hidden cursor-pointer"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-surface text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:hidden cursor-pointer"
                   >
-                    <Menu className="h-4 w-4" strokeWidth={1.75} />
+                    <Menu className="h-5 w-5" strokeWidth={1.75} />
                   </button>
                 </SheetTrigger>
                 <SheetContent>
                   <SheetTitle className="sr-only">ナビゲーションメニュー</SheetTitle>
                   <SheetDescription className="sr-only">
-                    Chip Glide の各セクションとアプリ起動へのリンク
+                    各セクションとアプリ起動へのリンク
                   </SheetDescription>
 
-                  <nav className="mt-6 flex flex-col divide-y divide-hairline">
+                  <nav className="mt-6 flex flex-col divide-y divide-border">
                     {NAV_LINKS.map((link) => (
                       <SheetClose key={link.href} asChild>
                         <a
                           href={link.href}
-                          className="py-4 text-base font-medium text-ink transition-colors hover:text-gold"
+                          className="py-4 text-base font-medium text-ink transition-colors hover:text-accent"
                         >
                           {link.label}
                         </a>
@@ -203,14 +107,22 @@ export function LandingPage() {
                     ))}
                   </nav>
 
-                  <div className="mt-auto space-y-3 border-t border-hairline pt-6">
-                    <LinkButton href="./app/?mode=demo" variant="primary" size="md" className="w-full">
-                      <Play className="h-4 w-4 fill-current" />
-                      <span>4人デモ卓を触る</span>
+                  <div className="mt-auto space-y-3 border-t border-border pt-6">
+                    <LinkButton
+                      href="./app/?mode=demo"
+                      variant="primary"
+                      size="md"
+                      className="w-full"
+                    >
+                      4人デモ卓を触ってみる
                     </LinkButton>
-                    <LinkButton href="./app/?tab=host" variant="secondary" size="md" className="w-full">
-                      <span>ホスト卓を作る</span>
-                      <ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />
+                    <LinkButton
+                      href="./app/?tab=host"
+                      variant="secondary"
+                      size="md"
+                      className="w-full"
+                    >
+                      友達と卓を作る
                     </LinkButton>
                   </div>
                 </SheetContent>
@@ -220,152 +132,137 @@ export function LandingPage() {
         </header>
 
         <main id="main-content">
-          {/* Editorial Asymmetric Hero */}
-          <section
-            id="top"
-            className="hp-hero-backdrop hp-felt-grain relative overflow-hidden"
-          >
-            <div className="relative z-10 mx-auto max-w-6xl px-5 pb-20 pt-14 sm:px-8 sm:pb-28 sm:pt-20 lg:py-24">
-              <div className="grid items-center gap-14 lg:grid-cols-12 lg:gap-10">
-                {/* Left editorial copy */}
+          {/* Hero: Headline + one clear sentence + actions + real 3D app capture */}
+          <section id="top" className="bg-bg">
+            <div className="mx-auto max-w-6xl px-5 pb-16 pt-12 sm:px-8 sm:pb-24 sm:pt-16 lg:py-20">
+              <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-10">
                 <motion.div
-                  initial={{ opacity: 0, y: 14 }}
+                  initial={reduceMotion ? false : { opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.48, ease: KOWALSKI_EASE }}
+                  transition={{ duration: 0.42, ease: KOWALSKI_EASE }}
                   className="lg:col-span-7"
                 >
-                  <p className="font-mono text-xs font-medium tracking-[0.16em] text-gold uppercase">
-                    SERVERLESS 3D POKER CHIPS · WEB APP
-                  </p>
-
-                  <h1 className="hp-jp-display mt-5 text-[2.45rem] font-bold leading-[1.12] tracking-[-0.03em] text-ink sm:text-[3.4rem] lg:text-[3.85rem]">
-                    物理チップを、
+                  <h1 className="hp-jp-display text-[1.9rem] font-bold leading-[1.2] tracking-[-0.03em] text-ink sm:text-[3.1rem] lg:text-[3.45rem]">
+                    トランプさえあれば、
                     <br />
-                    手のひらに。
+                    スマホがチップになる。
                   </h1>
 
-                  <p className="mt-6 max-w-[33rem] text-[15px] leading-[1.85] text-muted sm:text-base">
-                    スマホをテーブルに平置きするだけ。手元の3Dクレイチップを滑らせてレイズ・オールイン、サイドポット自動分割から試合中のSB/BB変更、最終精算までブラウザひとつで完結します。
+                  <p className="mt-6 max-w-[34rem] text-base leading-[1.85] text-ink-secondary sm:text-[17px]">
+                    重いチップケースを持ち歩かなくても、テーブルにスマホを置くだけでポーカーを始められます。手元のチップを指で滑らせてベットやオールイン、面倒なポット計算から精算まで登録不要・無料で完結します。
                   </p>
 
                   <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center">
                     <LinkButton href="./app/?mode=demo" variant="primary" size="lg">
-                      <Play className="h-4 w-4 fill-current" />
-                      <span>4人デモ卓を今すぐ触る</span>
+                      4人デモ卓を触ってみる
                     </LinkButton>
                     <LinkButton href="./app/?tab=host" variant="secondary" size="lg">
-                      <span>ホストとして卓を作る</span>
-                      <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+                      友達と卓を作る
                     </LinkButton>
                   </div>
 
-                  {/* Factual hairline spec ledger */}
-                  <dl className="mt-11 grid grid-cols-3 gap-4 border-t border-hairline pt-6 sm:gap-8">
+                  <dl className="mt-10 grid max-w-md grid-cols-3 gap-6 border-t border-border pt-6">
                     <div>
-                      <dt className="font-mono text-[11px] tracking-[0.08em] text-muted uppercase">
-                        PRICE
-                      </dt>
-                      <dd className="hp-tabular mt-1.5 font-display text-xl font-semibold text-ink sm:text-2xl">
-                        ¥0
+                      <dt className="text-xs text-ink-muted">料金</dt>
+                      <dd className="hp-tabular mt-1 text-base font-semibold text-ink">
+                        無料
                       </dd>
-                      <dd className="mt-0.5 text-xs text-muted">登録不要・無料</dd>
                     </div>
                     <div>
-                      <dt className="font-mono text-[11px] tracking-[0.08em] text-muted uppercase">
-                        PHYSICS
-                      </dt>
-                      <dd className="hp-tabular mt-1.5 font-display text-xl font-semibold text-ink sm:text-2xl">
-                        3.4 KB
+                      <dt className="text-xs text-ink-muted">登録・アプリ</dt>
+                      <dd className="mt-1 text-base font-semibold text-ink">
+                        不要
                       </dd>
-                      <dd className="mt-0.5 text-xs text-muted">C/WASM 剛体</dd>
                     </div>
                     <div>
-                      <dt className="font-mono text-[11px] tracking-[0.08em] text-muted uppercase">
-                        NETWORK
-                      </dt>
-                      <dd className="hp-tabular mt-1.5 font-display text-xl font-semibold text-ink sm:text-2xl">
-                        P2P
+                      <dt className="text-xs text-ink-muted">対応人数</dt>
+                      <dd className="hp-tabular mt-1 text-base font-semibold text-ink">
+                        2〜9人
                       </dd>
-                      <dd className="mt-0.5 text-xs text-muted">端末直結同期</dd>
                     </div>
                   </dl>
+                </motion.div>
 
-                  {/* Authentic color-blind-safe 5-chip denomination line from DESIGN.md */}
-                  <div className="mt-8 flex flex-wrap items-center gap-3">
-                    <span className="font-mono text-[11px] tracking-[0.12em] text-muted uppercase">
-                      CLAY DENOMINATIONS
-                    </span>
-                    <div className="flex items-center gap-2" aria-label="3Dクレイチップの5額面（5, 25, 100, 500, 1000）">
-                      {CHIP_DENOMINATIONS.map((chip) => (
-                        <span
-                          key={chip.value}
-                          style={{
-                            backgroundColor: chip.bg,
-                            color: chip.text,
-                            boxShadow: `inset 0 0 0 2px ${chip.bg}, inset 0 0 0 3.5px ${chip.ring}66`,
-                          }}
-                          className="hp-tabular inline-flex h-8 w-8 items-center justify-center rounded-full font-mono text-[10px] font-bold ring-1 ring-black/50"
-                        >
-                          {chip.label}
-                        </span>
-                      ))}
+                {/* Real app screenshot standing out crisply against warm stone paper */}
+                <motion.div
+                  initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5, delay: 0.08, ease: KOWALSKI_EASE }}
+                  className="flex justify-center lg:col-span-5"
+                >
+                  <div className="relative flex w-full max-w-[400px] items-center justify-center">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -right-2 top-10 hidden w-[224px] rotate-[4deg] opacity-90 sm:block"
+                    >
+                      <DeviceFrame elevated={false}>
+                        <img
+                          src="./images/hp-settlement.webp"
+                          alt=""
+                          width={540}
+                          height={1169}
+                          loading="eager"
+                          decoding="async"
+                          className="h-full w-full object-cover"
+                        />
+                      </DeviceFrame>
+                    </div>
+
+                    <div className="relative z-10 w-full max-w-[266px] sm:-translate-x-8 sm:max-w-[280px]">
+                      <DeviceFrame elevated>
+                        <img
+                          src="./images/hp-glide.webp"
+                          alt="手元のチップを上に滑らせてレイズ額を選んでいる Chip Glide の実画面"
+                          width={540}
+                          height={1169}
+                          loading="eager"
+                          decoding="async"
+                          className="h-full w-full object-cover"
+                        />
+                      </DeviceFrame>
                     </div>
                   </div>
                 </motion.div>
-
-                {/* Right dual-phone hardware composition */}
-                <div className="lg:col-span-5">
-                  <HeroVisual />
-                </div>
               </div>
             </div>
           </section>
 
-          {/* Interactive 4-Scene Live Product Stage (Radix Tabs + Motion layoutId) */}
+          {/* Interactive 4-scene real app showcase */}
           <LiveStage />
 
-          {/* Full-Bleed Classic Green Felt Statement */}
-          <StatementBand />
-
-          {/* Architectural 2x2 Hairline Engineering Matrix */}
+          {/* Player-centric benefits (change of paper, zero icon tiles, zero jargon) */}
           <section
-            id="architecture"
-            aria-labelledby="architecture-heading"
-            className="border-t border-hairline bg-surface-0"
+            id="reasons"
+            aria-labelledby="reasons-heading"
+            className="border-t border-border bg-surface-subtle"
           >
             <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-28">
               <div className="max-w-2xl">
-                <p className="font-mono text-xs font-medium tracking-[0.16em] text-gold uppercase">
-                  ENGINEERING ARCHITECTURE
-                </p>
                 <h2
-                  id="architecture-heading"
-                  className="hp-jp-display mt-3 text-2xl font-bold tracking-[-0.025em] text-ink sm:text-4xl"
+                  id="reasons-heading"
+                  className="hp-jp-display text-2xl font-bold tracking-[-0.025em] text-ink sm:text-[2.1rem]"
                 >
-                  ホームゲームの現場で壊れないための設計。
+                  家でのポーカーが途中で止まらない工夫
                 </h2>
+                <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary">
+                  テーブルを囲んで遊ぶときにつまずきやすい場面を、あらかじめ潰してあります。
+                </p>
               </div>
 
-              <div className="mt-12 grid grid-cols-1 border-l border-t border-hairline md:grid-cols-2">
-                {ARCHITECTURE_FEATURES.map((feature) => (
+              <div className="mt-12 grid grid-cols-1 border-t border-border md:grid-cols-2">
+                {PLAYER_BENEFITS.map((benefit, index) => (
                   <article
-                    key={feature.id}
-                    className="border-b border-r border-hairline bg-surface-0 p-7 transition-colors duration-200 hover:bg-surface-1/60 sm:p-9"
+                    key={benefit.id}
+                    className={[
+                      'border-b border-border py-8',
+                      index % 2 === 0 ? 'md:border-r md:pr-10' : 'md:pl-10',
+                    ].join(' ')}
                   >
-                    <div className="flex items-center justify-between gap-4">
-                      <span className="hp-tabular font-mono text-[11px] font-medium tracking-[0.12em] text-muted">
-                        {feature.spec}
-                      </span>
-                      <span className="flex h-8 w-8 items-center justify-center rounded-md border border-hairline bg-surface-1">
-                        <FeatureIcon kind={feature.icon} />
-                      </span>
-                    </div>
-
-                    <h3 className="hp-jp-display mt-6 text-lg font-bold tracking-[-0.015em] text-ink sm:text-xl">
-                      {feature.title}
+                    <h3 className="hp-jp-display text-lg font-bold leading-snug tracking-[-0.015em] text-ink">
+                      {benefit.title}
                     </h3>
-                    <p className="mt-3 text-sm leading-[1.85] text-muted">
-                      {feature.body}
+                    <p className="mt-3 max-w-[54ch] text-sm leading-[1.85] text-ink-secondary">
+                      {benefit.body}
                     </p>
                   </article>
                 ))}
@@ -373,41 +270,43 @@ export function LandingPage() {
             </div>
           </section>
 
-          {/* 3-Step Horizontal Flow */}
+          {/* 3 genuine ordered steps */}
           <section
-            id="flow"
-            aria-labelledby="flow-heading"
-            className="border-t border-hairline bg-surface-1/40"
+            id="how-to-play"
+            aria-labelledby="how-to-play-heading"
+            className="border-t border-border bg-bg"
           >
             <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-28">
               <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-                <div>
-                  <p className="font-mono text-xs font-medium tracking-[0.16em] text-gold uppercase">
-                    HOW TO PLAY
-                  </p>
+                <div className="max-w-xl">
                   <h2
-                    id="flow-heading"
-                    className="hp-jp-display mt-3 text-2xl font-bold tracking-[-0.025em] text-ink sm:text-4xl"
+                    id="how-to-play-heading"
+                    className="hp-jp-display text-2xl font-bold tracking-[-0.025em] text-ink sm:text-[2.1rem]"
                   >
-                    3ステップで、すぐ1ハンド目が始まる。
+                    始め方は3つだけ
                   </h2>
+                  <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary">
+                    準備に時間をかけず、1分後には1ハンド目を配り始められます。
+                  </p>
                 </div>
                 <LinkButton href="./app/?tab=host" variant="secondary" size="sm">
-                  <span>ホスト画面を開く</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={2} />
+                  ホスト画面を開く
                 </LinkButton>
               </div>
 
-              <ol className="mt-12 grid grid-cols-1 divide-y divide-hairline border-y border-hairline md:grid-cols-3 md:divide-x md:divide-y-0">
-                {FLOW_STEPS.map((item) => (
-                  <li key={item.step} className="py-8 md:px-8 md:first:pl-0 md:last:pr-0">
-                    <span className="hp-tabular font-mono text-xs font-semibold tracking-[0.16em] text-gold">
-                      STEP {item.step}
+              <ol className="mt-12 grid grid-cols-1 divide-y divide-border border-y border-border md:grid-cols-3 md:divide-x md:divide-y-0">
+                {HOW_TO_PLAY_STEPS.map((item) => (
+                  <li
+                    key={item.step}
+                    className="py-8 md:px-8 md:first:pl-0 md:last:pr-0"
+                  >
+                    <span className="hp-tabular font-display text-3xl font-semibold text-accent">
+                      {item.step}
                     </span>
-                    <h3 className="hp-jp-display mt-3 text-xl font-bold tracking-[-0.02em] text-ink">
+                    <h3 className="hp-jp-display mt-3 text-lg font-bold tracking-[-0.015em] text-ink">
                       {item.title}
                     </h3>
-                    <p className="mt-3 text-sm leading-[1.85] text-muted">
+                    <p className="mt-2.5 text-sm leading-[1.85] text-ink-secondary">
                       {item.body}
                     </p>
                   </li>
@@ -420,37 +319,23 @@ export function LandingPage() {
           <section
             id="faq"
             aria-labelledby="faq-heading"
-            className="border-t border-hairline bg-surface-0"
+            className="border-t border-border bg-surface-subtle"
           >
             <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-28">
-              <div className="grid gap-12 lg:grid-cols-12">
+              <div className="grid gap-10 lg:grid-cols-12">
                 <div className="lg:col-span-4">
-                  <p className="font-mono text-xs font-medium tracking-[0.16em] text-gold uppercase">
-                    FAQ
-                  </p>
                   <h2
                     id="faq-heading"
-                    className="hp-jp-display mt-3 text-2xl font-bold tracking-[-0.025em] text-ink sm:text-3xl"
+                    className="hp-jp-display text-2xl font-bold tracking-[-0.025em] text-ink sm:text-[2rem]"
                   >
                     よくある質問
                   </h2>
-                  <p className="mt-4 text-sm leading-relaxed text-muted">
-                    実際のプレイ環境やプライバシー設計について、よくある疑問をまとめています。
+                  <p className="mt-3 text-sm leading-relaxed text-ink-secondary">
+                    遊ぶ前に気になりやすいポイントをまとめました。
                   </p>
-                  <div className="mt-6">
-                    <a
-                      href="https://github.com/rikutoyamada01/chip-glide"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-gold transition-colors hover:text-[#E6C15D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded-xs"
-                    >
-                      <span>GitHub リポジトリを見る</span>
-                      <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={2} />
-                    </a>
-                  </div>
                 </div>
 
-                <div className="border-t border-hairline lg:col-span-8">
+                <div className="border-t border-border lg:col-span-8">
                   <Accordion type="single" collapsible defaultValue={FAQ_ITEMS[0].id}>
                     {FAQ_ITEMS.map((item) => (
                       <AccordionItem key={item.id} value={item.id}>
@@ -464,85 +349,82 @@ export function LandingPage() {
             </div>
           </section>
 
-          {/* Final Felt Closing CTA */}
+          {/* Closing focal band — change of paper to deep casino baize felt */}
           <section
             aria-labelledby="closing-cta-heading"
-            className="border-t border-hairline bg-surface-0"
+            className="bg-felt-deep text-felt-ink"
           >
-            <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-24">
-              <div className="hp-felt-grain relative overflow-hidden rounded-2xl border border-[#285B45] bg-felt px-6 py-12 sm:px-12 sm:py-16">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_75%_80%_at_90%_20%,rgba(217,174,67,0.12),transparent_60%),radial-gradient(ellipse_80%_90%_at_15%_100%,rgba(6,20,14,0.65),transparent_70%)]"
-                />
+            <div className="mx-auto flex max-w-6xl flex-col gap-8 px-5 py-20 sm:px-8 sm:py-24 lg:flex-row lg:items-center lg:justify-between">
+              <div className="max-w-xl">
+                <h2
+                  id="closing-cta-heading"
+                  className="hp-jp-display text-2xl font-bold leading-snug tracking-[-0.025em] text-felt-ink sm:text-3xl"
+                >
+                  まずは1人で、チップを滑らせてみませんか。
+                </h2>
+                <p className="mt-3 text-[15px] leading-relaxed text-felt-ink-muted">
+                  4人デモ卓なら、今この場でベットから精算までの流れをすぐ試せます。
+                </p>
+              </div>
 
-                <div className="relative z-10 flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
-                  <div className="max-w-xl">
-                    <p className="font-mono text-xs font-medium tracking-[0.16em] text-gold uppercase">
-                      READY TO DEAL
-                    </p>
-                    <h2
-                      id="closing-cta-heading"
-                      className="hp-jp-display mt-3 text-2xl font-bold leading-snug tracking-[-0.025em] text-ink sm:text-3xl"
-                    >
-                      次のポーカーナイトに、
-                      <br className="hidden sm:inline" />
-                      重いチップケースはいらない。
-                    </h2>
-                    <p className="mt-3 text-sm leading-relaxed text-ink/80 sm:text-[15px]">
-                      1人でも4人デモ卓ですぐに3Dチップのスワイプ感触を試せます。
-                    </p>
-                  </div>
-
-                  <div className="flex flex-col gap-3 sm:flex-row lg:shrink-0">
-                    <LinkButton href="./app/?mode=demo" variant="primary" size="lg">
-                      <Play className="h-4 w-4 fill-current" />
-                      <span>4人デモ卓を触る</span>
-                    </LinkButton>
-                    <LinkButton href="./app/?tab=host" variant="secondary" size="lg">
-                      <span>ホスト卓を作る</span>
-                      <ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />
-                    </LinkButton>
-                  </div>
-                </div>
+              <div className="flex flex-col gap-3 sm:flex-row lg:shrink-0">
+                <LinkButton
+                  href="./app/?mode=demo"
+                  variant="onFeltPrimary"
+                  size="lg"
+                >
+                  4人デモ卓を開く
+                </LinkButton>
+                <LinkButton
+                  href="./app/?tab=host"
+                  variant="onFeltSecondary"
+                  size="lg"
+                >
+                  友達と卓を作る
+                </LinkButton>
               </div>
             </div>
           </section>
         </main>
 
-        {/* Minimal Honest Footer — only functional destinations */}
-        <footer className="border-t border-hairline bg-surface-0">
+        {/* Honest minimal footer — working destinations only */}
+        <footer className="border-t border-border bg-bg">
           <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-10 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-            <div className="flex items-center gap-3">
-              <BrandMark className="h-6 w-6" />
-              <div>
-                <p className="font-display text-xs font-semibold tracking-[0.14em] text-ink">
-                  CHIP GLIDE
-                </p>
-                <p className="text-xs text-muted">
-                  物理チップ不要の3DポーカーチップWebアプリ
-                </p>
-              </div>
+            <div>
+              <p className="font-display text-base font-semibold tracking-[-0.02em] text-ink">
+                Chip Glide
+              </p>
+              <p className="mt-1 text-xs text-ink-muted">
+                トランプと遊ぶためのポーカーチップアプリ
+              </p>
             </div>
 
-            <nav aria-label="フッターリンク" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted">
+            <nav
+              aria-label="フッターリンク"
+              className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-ink-secondary"
+            >
               <a href="./app/" className="transition-colors hover:text-ink">
                 アプリを開く
               </a>
-              <a href="./app/?mode=demo" className="transition-colors hover:text-ink">
+              <a
+                href="./app/?mode=demo"
+                className="transition-colors hover:text-ink"
+              >
                 4人デモ卓
               </a>
-              <a href="./app/?tab=host" className="transition-colors hover:text-ink">
-                ホスト卓を作る
+              <a
+                href="./app/?tab=host"
+                className="transition-colors hover:text-ink"
+              >
+                友達と卓を作る
               </a>
               <a
                 href="https://github.com/rikutoyamada01/chip-glide"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 transition-colors hover:text-ink"
+                className="transition-colors hover:text-ink"
               >
-                <span>GitHub</span>
-                <ArrowUpRight className="h-3 w-3" strokeWidth={1.75} />
+                GitHub
               </a>
             </nav>
           </div>

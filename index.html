@@ -3,44 +3,44 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Chip Glide — 物理チップ不要の3DポーカーチップWebアプリ</title>
+    <title>Chip Glide｜トランプさえあれば、スマホがポーカーチップになる</title>
     <meta
       name="description"
-      content="スマホをテーブルに置くだけで遊べる3DポーカーチップWebアプリ。手元のクレイチップを滑らせてレイズ・オールイン、サイドポット計算・試合中SB/BB変更・精算まで登録不要で完結。"
+      content="スマホをテーブルに置くだけで遊べるポーカーチップWebアプリ。手元のチップを滑らせてレイズ・オールイン、サイドポット計算・試合中ブラインド変更・精算まで登録不要・無料で完結。"
     />
     <link rel="canonical" href="https://rikutoyamada01.github.io/chip-glide/" />
 
-    <!-- Intentional Typography Pairing (DESIGN.md §6.2) -->
+    <!-- Typography Pairing (DESIGN.md §6) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Outfit:wght@500;600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap"
     />
 
     <!-- Open Graph / X Card -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Chip Glide" />
     <meta property="og:locale" content="ja_JP" />
-    <meta property="og:title" content="Chip Glide — 物理チップ不要の3DポーカーチップWebアプリ" />
+    <meta property="og:title" content="Chip Glide｜トランプさえあれば、スマホがポーカーチップになる" />
     <meta
       property="og:description"
-      content="スマホ平置きで3Dクレイチップを滑らせるサーバーレスP2Pポーカーチップアプリ。登録不要・完全無料。"
+      content="重いチップケース不要。手元のチップを滑らせてベットやオールイン、精算まで登録不要・無料で完結。"
     />
     <meta property="og:url" content="https://rikutoyamada01.github.io/chip-glide/" />
     <meta property="og:image" content="https://rikutoyamada01.github.io/chip-glide/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Chip Glide — 物理チップ不要の3DポーカーチップWebアプリ" />
+    <meta name="twitter:title" content="Chip Glide｜トランプさえあれば、スマホがポーカーチップになる" />
     <meta
       name="twitter:description"
-      content="手元の3Dクレイチップを長押しで滑らせる直感操作。サイドポット計算も精算も全自動。"
+      content="手元のチップを長押しで滑らせる直感操作。サイドポット計算も精算も全自動。"
     />
     <meta name="twitter:image" content="https://rikutoyamada01.github.io/chip-glide/og-image.png" />
 
     <!-- PWA / Icons -->
-    <meta name="theme-color" content="#091510" />
+    <meta name="theme-color" content="#f5f4ef" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -61,7 +61,7 @@
               "price": "0",
               "priceCurrency": "JPY"
             },
-            "description": "スマホをテーブルに平置きして3Dクレイチップを操作する、登録不要・サーバーレスP2Pポーカーチップアプリ。"
+            "description": "スマホをテーブルに平置きして手元のチップを滑らせて遊べる、登録不要・無料のポーカーチップWebアプリ。"
           },
           {
             "@type": "FAQPage",
@@ -71,7 +71,7 @@
                 "name": "アカウント登録やアプリインストールは必要ですか？",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "どちらも不要です。ブラウザからそのまま開いてすぐ遊べます。ホーム画面に追加すればフルスクリーンでも使えます。"
+                  "text": "どちらも不要です。ブラウザからそのまま開いて無料で遊べます。ホーム画面に追加すると全画面で使いやすくなります。"
                 }
               },
               {
@@ -79,39 +79,39 @@
                 "name": "トランプは必要ですか？",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "はい。Chip Glideはリアルなトランプで遊ぶホームゲーム向けの3Dチップ専用アプリです。手札やボードの情報は入力不要で、チップのやり取りとポット計算だけを担います。"
+                  "text": "はい。手元のリアルなトランプで遊ぶためのチップ専用アプリです。手札や場のカードを入力する必要はなく、チップのやり取りとポット計算だけを担います。"
                 }
               },
               {
                 "@type": "Question",
-                "name": "試合の途中でSBやBBを変更したり、途中参加やリバイはできますか？",
+                "name": "試合の途中でブラインドを変えたり、途中参加やリバイはできますか？",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "できます。卓の管理メニューからSBとBBを次のハンド予約または即時反映で変更でき、途中参加・離席・リバイもすべてチップ保存則を保ったまま処理されます。"
+                  "text": "できます。ホストの管理メニューから次のハンド予約または即時反映でブラインドを変更でき、途中参加・離席・リバイもチップ合計を保ったまま反映されます。"
                 }
               },
               {
                 "@type": "Question",
-                "name": "誤操作してしまった場合、1手戻せますか？",
+                "name": "間違えて操作してしまったとき、1手戻せますか？",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "ホスト端末の管理メニューまたはショーダウン画面から、1手戻す操作およびハンド中止によるチップ返却がいつでも可能です。"
+                  "text": "ホスト端末の管理メニューやショーダウン画面から、いつでも「1手戻す」やハンド中止によるチップ返却ができます。"
                 }
               },
               {
                 "@type": "Question",
-                "name": "iPhoneのSafariで画面が消えたり裏回りしたりしても大丈夫ですか？",
+                "name": "スマホの画面が消えたり、途中で別アプリを開いたりしても大丈夫ですか？",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Screen Wake Lock APIによるスリープ抑止と、ホスト状態のローカル自動保存およびスナップショット復元により、ブラウザ復帰時も卓の状態を維持できます。"
+                  "text": "プレイ中は画面が消えにくい仕組みと自動保存を備えています。通知確認などで一瞬別の画面へ移っても、元の卓の状態を保ったまま再開できます。"
                 }
               },
               {
                 "@type": "Question",
-                "name": "プレイヤー名やゲーム履歴は外部サーバーに保存されますか？",
+                "name": "プレイヤー名やゲームの記録はどこかに保存されますか？",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "保存されません。ゲーム進行は端末間P2Pで完結し、個人情報やプレイヤー名・ルームコードを外部送信しない設計です。"
+                  "text": "外部のサーバーには保存されません。遊んでいる人たちの端末同士で直接やり取りするため、ニックネームや勝敗の記録が外に残らない設計です。"
                 }
               }
             ]

@@ -4,9 +4,9 @@ import { cn } from '../../lib/utils';
 
 export const buttonVariants = cva(
   [
-    'inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium',
+    'inline-flex items-center justify-center whitespace-nowrap font-medium',
     'transition-[background-color,border-color,color,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-surface-0',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg',
     'active:translate-y-px disabled:pointer-events-none disabled:opacity-50',
     'select-none cursor-pointer',
   ],
@@ -14,19 +14,18 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          'bg-gold text-[#08120D] font-semibold border border-[#E7C261] hover:bg-[#E4BC54] shadow-[0_1px_0_rgba(255,255,255,0.28)_inset,0_10px_28px_-12px_rgba(217,174,67,0.45)]',
+          'hp-btn-primary bg-accent text-accent-ink border border-accent hover:bg-accent-hover hover:border-accent-hover',
         secondary:
-          'bg-surface-1 text-ink border border-hairline hover:bg-surface-2 hover:border-[#345C49]',
-        ghost:
-          'bg-transparent text-muted hover:text-ink hover:bg-surface-1/70 border border-transparent',
-        felt:
-          'bg-felt text-ink border border-[#2A6B50] hover:bg-[#144C36] hover:border-[#378263]',
+          'bg-surface text-ink border border-border hover:bg-surface-hover hover:border-border-strong',
+        onFeltPrimary:
+          'bg-felt-cta-bg text-felt-cta-ink border border-felt-cta-bg hover:bg-felt-cta-hover hover:border-felt-cta-hover focus-visible:ring-offset-felt-deep',
+        onFeltSecondary:
+          'bg-felt-surface text-felt-ink border border-felt-border hover:bg-felt-deep focus-visible:ring-offset-felt-deep',
       },
       size: {
-        sm: 'h-9 px-3.5 text-[13px] rounded-md',
+        sm: 'h-9 px-4 text-sm rounded-md',
         md: 'h-11 px-5 text-sm rounded-lg',
         lg: 'h-12 px-6 text-[15px] rounded-lg',
-        icon: 'h-10 w-10 rounded-lg',
       },
     },
     defaultVariants: {

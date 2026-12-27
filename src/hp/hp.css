@@ -1,38 +1,56 @@
-@import "tailwindcss";
+/* Hallmark · theme: chip-glide-baize-paper · tone: calm editorial light paper with baize green accent */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · cut all English eyebrows, developer jargon, cartoon icons, and murky dark wash */
+
+@import "./tokens.css";
+@import "tailwindcss" source("./");
 
 @theme {
-  /* Chip Glide DESIGN.md palette — strict Classic Green + Obsidian Emerald + Gold */
-  --color-felt: #0f3d2b;
-  --color-felt-deep: #0b2d20;
-  --color-surface-0: #091510;
-  --color-surface-1: #0f2119;
-  --color-surface-2: #162e23;
-  --color-hairline: #233f32;
-  --color-active: #34c77b;
-  --color-gold: #d9ae43;
-  --color-danger: #c83e37;
-  --color-ink: #f2f0e8;
-  --color-muted: #8ea499;
+  /* Semantic Color Utilities — strictly mapped to src/hp/tokens.css */
+  --color-bg: var(--lp-bg);
+  --color-surface: var(--lp-surface);
+  --color-surface-subtle: var(--lp-surface-subtle);
+  --color-surface-hover: var(--lp-surface-hover);
 
-  /* 3D Clay Chip Denominations (Color-blind safe) */
-  --color-chip-5: #c9332b;
-  --color-chip-25: #1e7e4e;
-  --color-chip-100: #1f2328;
-  --color-chip-500: #6e359b;
-  --color-chip-1000: #e0a82e;
+  --color-ink: var(--lp-ink);
+  --color-ink-secondary: var(--lp-ink-secondary);
+  --color-ink-muted: var(--lp-ink-muted);
 
-  /* Typography — intentional pairing (no raw system fallback look) */
+  --color-border: var(--lp-border);
+  --color-border-strong: var(--lp-border-strong);
+
+  --color-accent: var(--lp-accent);
+  --color-accent-hover: var(--lp-accent-hover);
+  --color-accent-ink: var(--lp-accent-ink);
+  --color-accent-subtle: var(--lp-accent-subtle);
+  --color-accent-border: var(--lp-accent-border);
+
+  --color-felt-deep: var(--lp-felt-deep);
+  --color-felt-surface: var(--lp-felt-surface);
+  --color-felt-border: var(--lp-felt-border);
+  --color-felt-ink: var(--lp-felt-ink);
+  --color-felt-ink-muted: var(--lp-felt-ink-muted);
+  --color-felt-cta-bg: var(--lp-felt-cta-bg);
+  --color-felt-cta-hover: var(--lp-felt-cta-hover);
+  --color-felt-cta-ink: var(--lp-felt-cta-ink);
+
+  --color-brass: var(--lp-brass);
+  --color-focus-ring: var(--lp-focus-ring);
+
+  --color-device-screen: var(--lp-device-screen);
+  --color-overlay: var(--lp-overlay);
+
+  /* Intentional Typography — no mono-as-costume on prose labels */
   --font-sans: "Zen Kaku Gothic New", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
   --font-display: "Outfit", "Zen Kaku Gothic New", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @layer base {
   html {
-    background-color: var(--color-surface-0);
-    color: var(--color-ink);
+    background-color: var(--lp-bg);
+    color: var(--lp-ink);
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -40,69 +58,95 @@
 
   body {
     margin: 0;
-    background-color: var(--color-surface-0);
-    color: var(--color-ink);
+    background-color: var(--lp-bg);
+    color: var(--lp-ink);
     overflow-x: clip;
   }
 
   ::selection {
-    background-color: rgba(217, 174, 67, 0.28);
-    color: var(--color-ink);
+    background-color: var(--lp-selection-bg);
+    color: var(--lp-ink);
   }
 }
 
-/* Proportional kerning for refined Japanese display headings */
 .hp-jp-display {
   font-feature-settings: "palt" 1;
+  word-break: auto-phrase;
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 
 .hp-tabular {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle tactile casino baize felt grain (2.5% monochrome SVG fractal noise) */
-.hp-felt-grain {
-  position: relative;
+/* Clean hardware bezel using strictly tokenized variables (4px scale, no drawn OS chrome) */
+.hp-device-chassis {
+  background-image: linear-gradient(
+    to bottom,
+    var(--lp-device-frame-top),
+    var(--lp-device-frame-mid) 48%,
+    var(--lp-device-frame-bot)
+  );
+  box-shadow:
+    0 28px 56px -22px var(--lp-shadow-ambient),
+    0 10px 22px -10px var(--lp-shadow-contact),
+    0 0 0 1px var(--lp-device-ring);
 }
 
-.hp-felt-grain::before {
-  content: "";
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  opacity: 0.04;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-  background-size: 180px 180px;
+.hp-device-chassis-quiet {
+  background-image: linear-gradient(
+    to bottom,
+    var(--lp-device-frame-top),
+    var(--lp-device-frame-mid) 48%,
+    var(--lp-device-frame-bot)
+  );
+  box-shadow:
+    0 18px 38px -18px var(--lp-shadow-ambient),
+    0 0 0 1px var(--lp-device-ring);
 }
 
-/* Subtle hero felt table radiance behind the phone stage */
-.hp-hero-backdrop {
-  background-image:
-    radial-gradient(ellipse 680px 540px at 78% 44%, rgba(15, 61, 43, 0.72), transparent 72%),
-    radial-gradient(ellipse 460px 320px at 18% 12%, rgba(15, 61, 43, 0.34), transparent 70%);
+.hp-device-spec {
+  background-image: linear-gradient(
+    to right,
+    transparent,
+    var(--lp-device-spec),
+    transparent
+  );
 }
 
-/* Radix Accordion smooth height transitions (Emil Kowalski curve) */
+.hp-btn-primary {
+  box-shadow: 0 1px 2px var(--lp-shadow-contact);
+}
+
+.hp-card-subtle {
+  box-shadow: 0 1px 2px var(--lp-shadow-subtle);
+}
+
+.hp-sheet-shadow {
+  box-shadow: -12px 0 36px -12px var(--lp-shadow-ambient);
+}
+
+/* Radix Accordion smooth GPU-composited reveal (no height animation) */
 @keyframes hp-accordion-down {
   from {
-    height: 0;
     opacity: 0;
+    transform: translateY(-4px);
   }
   to {
-    height: var(--radix-accordion-content-height);
     opacity: 1;
+    transform: translateY(0);
   }
 }
 
 @keyframes hp-accordion-up {
   from {
-    height: var(--radix-accordion-content-height);
     opacity: 1;
+    transform: translateY(0);
   }
   to {
-    height: 0;
     opacity: 0;
+    transform: translateY(-4px);
   }
 }
 
@@ -111,10 +155,10 @@
 }
 
 .hp-accordion-content[data-state="closed"] {
-  animation: hp-accordion-up 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: hp-accordion-up 190ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Radix Sheet slide-in/fade transitions */
+/* Radix Sheet transitions */
 @keyframes hp-sheet-overlay-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -136,16 +180,16 @@
 }
 
 .hp-sheet-overlay[data-state="open"] {
-  animation: hp-sheet-overlay-in 200ms ease-out;
+  animation: hp-sheet-overlay-in 180ms ease-out;
 }
 .hp-sheet-overlay[data-state="closed"] {
-  animation: hp-sheet-overlay-out 180ms ease-in;
+  animation: hp-sheet-overlay-out 150ms ease-in;
 }
 .hp-sheet-content[data-state="open"] {
-  animation: hp-sheet-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: hp-sheet-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .hp-sheet-content[data-state="closed"] {
-  animation: hp-sheet-out 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: hp-sheet-out 190ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

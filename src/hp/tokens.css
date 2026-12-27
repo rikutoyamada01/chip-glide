@@ -1,0 +1,64 @@
+/*
+ * Chip Glide LP Color Palette & Surface Tokens (Single Source of Truth)
+ * ---------------------------------------------------------------------
+ * All colors for the LP live in this single file using OKLCH.
+ * To fine-tune hue, warmth, contrast, or accent later, edit ONLY this file.
+ * Components in src/hp/*.tsx must never hardcode color literals.
+ */
+
+:root {
+  /* Anchor hue: classic poker baize green (~156deg) */
+  --lp-hue: 156;
+  --lp-brass-hue: 84;
+
+  /* Paper & Surface Ladder (light warm-stone tinted softly toward baize green) */
+  --lp-bg: oklch(97.4% 0.006 var(--lp-hue));
+  --lp-surface: oklch(99.2% 0.003 var(--lp-hue));
+  --lp-surface-subtle: oklch(94.4% 0.009 var(--lp-hue));
+  --lp-surface-hover: oklch(91.8% 0.012 var(--lp-hue));
+
+  /* Ink Hierarchy (WCAG AA+ on light surfaces) */
+  --lp-ink: oklch(18.5% 0.016 var(--lp-hue));
+  --lp-ink-secondary: oklch(39.5% 0.015 var(--lp-hue));
+  --lp-ink-muted: oklch(49.5% 0.013 var(--lp-hue));
+
+  /* Hairlines & Structural Dividers */
+  --lp-border: oklch(86.2% 0.012 var(--lp-hue));
+  --lp-border-strong: oklch(75.5% 0.018 var(--lp-hue));
+
+  /* Primary Brand Accent (Deep Casino Baize Green) */
+  --lp-accent: oklch(31.5% 0.072 var(--lp-hue));
+  --lp-accent-hover: oklch(26.5% 0.068 var(--lp-hue));
+  --lp-accent-ink: oklch(97.6% 0.005 var(--lp-hue));
+  --lp-accent-subtle: oklch(91.8% 0.022 var(--lp-hue));
+  --lp-accent-border: oklch(74.5% 0.045 var(--lp-hue));
+
+  /* Deep Felt Band (Closing focal paper change) */
+  --lp-felt-deep: oklch(24.5% 0.056 var(--lp-hue));
+  --lp-felt-surface: oklch(29.5% 0.052 var(--lp-hue));
+  --lp-felt-border: oklch(37.0% 0.048 var(--lp-hue));
+  --lp-felt-ink: oklch(96.8% 0.006 var(--lp-hue));
+  --lp-felt-ink-muted: oklch(83.5% 0.014 var(--lp-hue));
+  --lp-felt-cta-bg: oklch(96.8% 0.006 var(--lp-hue));
+  --lp-felt-cta-hover: oklch(91.5% 0.012 var(--lp-hue));
+  --lp-felt-cta-ink: oklch(20.5% 0.036 var(--lp-hue));
+
+  /* Restrained Brass Highlight (only for subtle optical emphasis) */
+  --lp-brass: oklch(73.0% 0.108 var(--lp-brass-hue));
+
+  /* Selection & Focus */
+  --lp-selection-bg: oklch(87.0% 0.038 var(--lp-hue));
+  --lp-focus-ring: oklch(36.0% 0.082 var(--lp-hue));
+
+  /* Hardware Phone Frame & Elevation Shadows */
+  --lp-device-frame-top: oklch(29.5% 0.010 var(--lp-hue));
+  --lp-device-frame-mid: oklch(20.5% 0.010 var(--lp-hue));
+  --lp-device-frame-bot: oklch(15.5% 0.010 var(--lp-hue));
+  --lp-device-screen: oklch(13.5% 0.018 var(--lp-hue));
+  --lp-device-spec: oklch(97.0% 0.005 var(--lp-hue) / 0.22);
+  --lp-device-ring: oklch(18.0% 0.014 var(--lp-hue) / 0.14);
+  --lp-overlay: oklch(15.0% 0.014 var(--lp-hue) / 0.42);
+  --lp-shadow-ambient: oklch(18.0% 0.020 var(--lp-hue) / 0.16);
+  --lp-shadow-contact: oklch(18.0% 0.020 var(--lp-hue) / 0.10);
+  --lp-shadow-subtle: oklch(18.0% 0.018 var(--lp-hue) / 0.06);
+}
