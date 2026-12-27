@@ -1,0 +1,26 @@
+{
+  "name": "Chip Glide — 3Dポーカーチップ卓",
+  "short_name": "Chip Glide",
+  "description": "スマホ平置きで3Dクレイチップを滑らせるサーバーレスP2Pポーカーチップアプリ",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#091510",
+  "theme_color": "#091510",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
