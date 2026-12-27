@@ -38,7 +38,7 @@ describe('Chip & Table Skin Registries', () => {
       expect(skin.physics.feltFriction).toBeLessThan(1.0);
       expect(skin.physics.bounce).toBeGreaterThan(0);
       expect(skin.physics.bounce).toBeLessThan(0.6);
-      expect(skin.acoustics.baseFreqHz).toBeGreaterThan(800);
+      expect(skin.acoustics.baseFreqHz).toBeGreaterThan(400);
       expect(skin.acoustics.decaySec).toBeGreaterThan(0.01);
     }
 

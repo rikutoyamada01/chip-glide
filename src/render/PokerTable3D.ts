@@ -690,7 +690,7 @@ export class PokerTable3D {
       wasmMs = Math.max(0, performance.now() - t0);
       if (active) stillAnimating = true;
       const energy = this.physics.consumeImpactEnergy();
-      if (energy > 0.32) {
+      if (energy >= 1.25) {
         this.callbacks.onChipImpact?.(energy);
       }
       this.syncInstancesFromWasm();

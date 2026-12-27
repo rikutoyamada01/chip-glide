@@ -26,16 +26,22 @@ export interface ChipPhysicsProfile {
 }
 
 export interface ChipAcousticProfile {
+  /** Synthesis character family for distinct material timbre */
+  character: 'clay' | 'ceramic' | 'brass' | 'urushi';
   /** Primary modal click resonance (Hz) */
   baseFreqHz: number;
-  /** Secondary modal overtone ratio (non-integer ratios evoke metal/ceramic) */
+  /** Secondary modal overtone ratio */
   overtoneRatio: number;
+  /** Third modal partial ratio (used for metallic / hollow-wood formants) */
+  thirdRatio: number;
   /** Relative amplitude of secondary partial */
   overtoneGain: number;
   /** High-frequency transient click bandpass center (Hz) */
   noiseFreqHz: number;
   /** Bandpass Q for transient click */
   noiseQ: number;
+  /** Relative noise mix (lower = cleaner tonal material character) */
+  noiseMix: number;
   /** Modal ring decay duration (sec) */
   decaySec: number;
   /** Low table/body impact thud frequency (Hz) */
@@ -89,14 +95,18 @@ export const CHIP_SKINS: readonly ChipSkinSpec[] = [
       bounce: 0.17,
     },
     acoustics: {
-      baseFreqHz: 2180,
-      overtoneRatio: 1.54,
-      overtoneGain: 0.28,
-      noiseFreqHz: 3900,
-      noiseQ: 2.2,
-      decaySec: 0.042,
-      thudFreqHz: 210,
-      thudGain: 0.15,
+      // Dry, matte compressed clay "kotsu" — low-mid dry knock, very short decay, zero metallic ring
+      character: 'clay',
+      baseFreqHz: 940,
+      overtoneRatio: 1.58,
+      thirdRatio: 2.15,
+      overtoneGain: 0.34,
+      noiseFreqHz: 2350,
+      noiseQ: 1.8,
+      noiseMix: 0.55,
+      decaySec: 0.046,
+      thudFreqHz: 220,
+      thudGain: 0.34,
     },
     denoms: [
       {
@@ -187,14 +197,18 @@ export const CHIP_SKINS: readonly ChipSkinSpec[] = [
       bounce: 0.25,
     },
     acoustics: {
-      baseFreqHz: 3260,
-      overtoneRatio: 1.72,
-      overtoneGain: 0.42,
-      noiseFreqHz: 5400,
-      noiseQ: 3.1,
-      decaySec: 0.054,
-      thudFreqHz: 260,
-      thudGain: 0.08,
+      // Crisp, glassy porcelain ceramic "kachin!" — bright high-Q clean ring, snappy attack
+      character: 'ceramic',
+      baseFreqHz: 2980,
+      overtoneRatio: 1.56,
+      thirdRatio: 2.04,
+      overtoneGain: 0.62,
+      noiseFreqHz: 5600,
+      noiseQ: 3.4,
+      noiseMix: 0.32,
+      decaySec: 0.105,
+      thudFreqHz: 290,
+      thudGain: 0.06,
     },
     denoms: [
       {
@@ -285,14 +299,18 @@ export const CHIP_SKINS: readonly ChipSkinSpec[] = [
       bounce: 0.15,
     },
     acoustics: {
-      baseFreqHz: 1780,
-      overtoneRatio: 2.38,
-      overtoneGain: 0.58,
-      noiseFreqHz: 4600,
-      noiseQ: 3.4,
-      decaySec: 0.078,
-      thudFreqHz: 175,
-      thudGain: 0.24,
+      // Heavy metallic core "chariin / kiin" — deep bass thud + inharmonic brass disc shimmer (0.26s)
+      character: 'brass',
+      baseFreqHz: 1640,
+      overtoneRatio: 1.66,
+      thirdRatio: 2.73,
+      overtoneGain: 0.78,
+      noiseFreqHz: 4400,
+      noiseQ: 4.2,
+      noiseMix: 0.22,
+      decaySec: 0.26,
+      thudFreqHz: 145,
+      thudGain: 0.44,
     },
     denoms: [
       {
@@ -383,14 +401,18 @@ export const CHIP_SKINS: readonly ChipSkinSpec[] = [
       bounce: 0.22,
     },
     acoustics: {
-      baseFreqHz: 2560,
-      overtoneRatio: 1.48,
-      overtoneGain: 0.34,
-      noiseFreqHz: 3600,
-      noiseQ: 2.0,
-      decaySec: 0.048,
-      thudFreqHz: 235,
-      thudGain: 0.14,
+      // Warm resonant lacquered hardwood "kon / karan" (like Wajima lacquerware / wooden hyoshigi)
+      character: 'urushi',
+      baseFreqHz: 610,
+      overtoneRatio: 1.94,
+      thirdRatio: 3.12,
+      overtoneGain: 0.68,
+      noiseFreqHz: 3100,
+      noiseQ: 2.6,
+      noiseMix: 0.24,
+      decaySec: 0.115,
+      thudFreqHz: 265,
+      thudGain: 0.28,
     },
     denoms: [
       {

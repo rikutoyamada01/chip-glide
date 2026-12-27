@@ -30,6 +30,8 @@ interface HostDrawerProps {
     command: GameCommand,
     opts?: { allowGuestLocalSettings?: boolean }
   ) => TransitionResult | null;
+  soundMuted?: boolean;
+  onToggleSoundMuted?: (muted: boolean) => void;
   onPreviewChipSkinSound?: (skinId: ChipSkinId) => void;
   onSonicPairingResult?: (band: SonicBand, success: boolean) => void;
   onBuildDiagnosticJson?: () => string;
@@ -77,6 +79,8 @@ export function HostDrawer({
   metrics,
   audioCtx,
   onDispatch,
+  soundMuted = false,
+  onToggleSoundMuted,
   onPreviewChipSkinSound,
   onSonicPairingResult,
   onBuildDiagnosticJson,
@@ -768,9 +772,21 @@ export function HostDrawer({
             </div>
           </section>
 
-          {/* 5. Display Settings */}
+          {/* 5. Display & Sound Settings */}
           <section className="drawer-section">
-            <h3>表示設定</h3>
+            <h3>表示・サウンド設定</h3>
+            <label className="toggle-row">
+              <span>効果音</span>
+              <span className="drawer-switch">
+                <input
+                  type="checkbox"
+                  checked={!soundMuted}
+                  onChange={(e) => onToggleSoundMuted?.(!e.target.checked)}
+                  data-testid="toggle-sound-enabled"
+                />
+                <span className="drawer-switch-track" aria-hidden="true" />
+              </span>
+            </label>
             <label className="toggle-row">
               <span>全員のチップを常時表示</span>
               <span className="drawer-switch">

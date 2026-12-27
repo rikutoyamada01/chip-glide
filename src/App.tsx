@@ -43,6 +43,7 @@ export function App() {
   const [devOpen, setDevOpen] = useState(false);
   const [autoOpponents, setAutoOpponents] = useState(true);
   const [wakeLockActive, setWakeLockActive] = useState(false);
+  const [soundMuted, setSoundMuted] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const soundRef = useRef<SoundEngine | null>(null);
@@ -760,11 +761,16 @@ export function App() {
         metrics={telemetryRef.current!.getSnapshot()}
         audioCtx={soundRef.current!.getContext()}
         onDispatch={dispatchCommand}
+        soundMuted={soundMuted}
+        onToggleSoundMuted={(muted: boolean) => {
+          setSoundMuted(muted);
+          soundRef.current?.setMuted(muted);
+        }}
         onPreviewChipSkinSound={(skinId: ChipSkinId) => {
           const sound = soundRef.current;
           if (!sound) return;
           sound.setChipAcousticProfile(getChipSkin(skinId).acoustics);
-          sound.playChipClick(1.05, 2);
+          sound.playSkinPreview();
         }}
         onSonicPairingResult={handleSonicPairingResult}
         onBuildDiagnosticJson={buildDiagnosticJson}

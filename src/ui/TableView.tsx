@@ -219,7 +219,7 @@ export function TableView({
   useEffect(() => {
     if (!canvasHostRef.current) return;
     const t3d = new PokerTable3D(canvasHostRef.current, {
-      onChipImpact: (energy) => sound.playChipClick(Math.min(1.5, energy * 0.45)),
+      onChipImpact: (energy) => sound.playPhysicsImpact(energy),
       onPerfSample: (sample) => onRenderPerfSample?.(sample),
       onWebGLContextLost: () => onWebGLContextLost?.(),
       onWebGLContextRestored: () => onWebGLContextRestored?.(),
