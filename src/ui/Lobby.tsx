@@ -92,13 +92,17 @@ export function Lobby({ onStart, onSonicPairingResult }: LobbyProps) {
       <div className="lobby-card">
         <div className="lobby-brand lobby-brand-row">
           <div>
-            <h1>CHIP GLIDE</h1>
+            <h1>Chip Glide</h1>
             <p className="lobby-subtitle">
-              Three.js 3D卓 / C-WASM物理 / サーバーレスP2P
+              トランプと遊ぶためのポーカーチップ
             </p>
           </div>
-          <a href="../" className="btn-ghost-sm lobby-home-link">
-            ← トップ
+          <a
+            href="../"
+            className="btn-ghost-sm lobby-home-link"
+            data-testid="link-lobby-lp"
+          >
+            トップページ
           </a>
         </div>
 
@@ -108,7 +112,7 @@ export function Lobby({ onStart, onSonicPairingResult }: LobbyProps) {
             onClick={() => setTab('quick')}
             data-testid="tab-quick"
           >
-            すぐ触る
+            すぐ試す
           </button>
           <button
             className={tab === 'host' ? 'active' : ''}
@@ -129,7 +133,7 @@ export function Lobby({ onStart, onSonicPairingResult }: LobbyProps) {
         {tab === 'quick' && (
           <div className="lobby-panel">
             <p className="panel-desc">
-              スマホをテーブルに平置きして、手元の3D持ちチップで遊ぶ4人デモ卓を起動します。
+              1人でも操作感と精算の流れを試せる、4人デモ卓を開きます。
             </p>
             <button
               className="btn-primary btn-large"
@@ -145,7 +149,7 @@ export function Lobby({ onStart, onSonicPairingResult }: LobbyProps) {
                 })
               }
             >
-              3Dポーカー卓を起動（デモ4人卓）
+              4人デモ卓を開く
             </button>
           </div>
         )}
@@ -153,7 +157,7 @@ export function Lobby({ onStart, onSonicPairingResult }: LobbyProps) {
         {tab === 'host' && (
           <div className="lobby-panel">
             <label className="field">
-              <span>あなたの名前（Host）</span>
+              <span>あなたの名前</span>
               <input
                 value={playerName}
                 onChange={(e) => setPlayerName(e.target.value)}

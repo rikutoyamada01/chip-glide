@@ -1,3 +1,4 @@
+import { Menu } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { computeSettlement } from '../core/invariants';
 import {
@@ -692,17 +693,27 @@ export function TableView({
 
       {/* Minimal Top Strip (always reachable above overlays) */}
       <header className="top-strip">
-        <button
-          className="strip-btn"
-          onClick={() => {
-            sound.playUiTap();
-            onOpenDrawer('top');
-          }}
-          data-testid="btn-open-drawer"
-          aria-label="メニュー"
-        >
-          ≡
-        </button>
+        <div className="strip-left">
+          <button
+            className="strip-btn"
+            onClick={() => {
+              sound.playUiTap();
+              onOpenDrawer('top');
+            }}
+            data-testid="btn-open-drawer"
+            aria-label="卓の管理メニュー"
+          >
+            <Menu size={18} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <a
+            href="../"
+            className="strip-brand"
+            data-testid="link-top-brand"
+            title="Chip Glide トップページへ"
+          >
+            Chip Glide
+          </a>
+        </div>
 
         <button
           type="button"
@@ -713,7 +724,7 @@ export function TableView({
           }}
           disabled={!isHostAuthority}
           data-testid="btn-open-blinds"
-          title={isHostAuthority ? 'タップして SB/BB を変更' : undefined}
+          title={isHostAuthority ? 'タップしてブラインドを変更' : undefined}
         >
           <span className="strip-street">
             {state.street === 'idle'
@@ -724,11 +735,11 @@ export function TableView({
           </span>
           <span className="strip-sep">/</span>
           <span className="strip-blinds tabular" data-testid="top-blinds-label">
-            SB {state.settings.smallBlind} · BB {state.settings.bigBlind}
+            SB {state.settings.smallBlind} / {state.settings.bigBlind}
           </span>
           {state.pendingBlinds && (
             <span className="strip-pending-blinds tabular" data-testid="top-pending-blinds">
-              → {state.pendingBlinds.smallBlind}/{state.pendingBlinds.bigBlind}
+              次 {state.pendingBlinds.smallBlind}/{state.pendingBlinds.bigBlind}
             </span>
           )}
         </button>
@@ -1508,13 +1519,22 @@ export function TableView({
               )}
             </div>
 
-            <button
-              className="btn-sharp-gold"
-              onClick={onLeaveRoom}
-              data-testid="btn-settlement-lobby"
-            >
-              ロビーへ戻る
-            </button>
+            <div className="drawer-btn-row">
+              <button
+                className="btn-sharp-gold"
+                onClick={onLeaveRoom}
+                data-testid="btn-settlement-lobby"
+              >
+                ロビーへ戻る
+              </button>
+              <a
+                href="../"
+                className="btn-secondary drawer-lp-btn"
+                data-testid="link-settlement-lp"
+              >
+                トップページへ
+              </a>
+            </div>
           </div>
         </div>
       )}
