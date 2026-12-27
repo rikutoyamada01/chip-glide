@@ -3,7 +3,7 @@
   "short_name": "Chip Glide",
   "description": "スマホ平置きで3Dクレイチップを滑らせるサーバーレスP2Pポーカーチップアプリ",
   "lang": "ja",
-  "start_url": "./",
+  "start_url": "./app/",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

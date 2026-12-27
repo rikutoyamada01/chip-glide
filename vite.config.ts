@@ -1,14 +1,22 @@
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const __dirname = fileURLToPath(new URL('.', import.meta.url));
+
 export default defineConfig({
   plugins: [react()],
-  // GitHub Pages やサブパス配信にも切り替えやすい相対ベース設定
+  // Relative base supports GitHub Pages subpath (/chip-glide/) and root hosting (Firebase/Cloudflare)
   base: './',
   build: {
     target: 'es2022',
     minify: 'esbuild',
     rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+        app: resolve(__dirname, 'app/index.html'),
+      },
       output: {
         manualChunks: {
           three: ['three'],

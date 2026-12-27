@@ -2,14 +2,11 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
-    />
-    <title>Chip Glide — 3Dポーカーチップ＆サーバーレスP2P卓</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Chip Glide — 物理チップ不要の3DポーカーチップWebアプリ</title>
     <meta
       name="description"
-      content="スマホ平置きでリアルな3Dクレイチップを滑らせる、サーバーレスP2Pポーカーチップアプリ。サイドポット自動分割・試合中SB/BB変更・Undo・精算ガイド対応。"
+      content="スマホをテーブルに置くだけで遊べる3DポーカーチップWebアプリ。手元のクレイチップを滑らせてレイズ・オールイン、サイドポット計算・試合中SB/BB変更・精算まで登録不要で完結。"
     />
     <link rel="canonical" href="https://rikutoyamada01.github.io/chip-glide/" />
 
@@ -17,35 +14,583 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Chip Glide" />
     <meta property="og:locale" content="ja_JP" />
-    <meta property="og:title" content="Chip Glide — 3Dポーカーチップ＆サーバーレスP2P卓" />
+    <meta property="og:title" content="Chip Glide — 物理チップ不要の3DポーカーチップWebアプリ" />
     <meta
       property="og:description"
-      content="スマホ平置きで3Dクレイチップを滑らせるポーカーチップアプリ。Three.js + C/WASM物理 + サーバーレスP2P。"
+      content="スマホ平置きで3Dクレイチップを滑らせるサーバーレスP2Pポーカーチップアプリ。登録不要・完全無料。"
     />
     <meta property="og:url" content="https://rikutoyamada01.github.io/chip-glide/" />
     <meta property="og:image" content="https://rikutoyamada01.github.io/chip-glide/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Chip Glide — 3Dポーカーチップ＆サーバーレスP2P卓" />
+    <meta name="twitter:title" content="Chip Glide — 物理チップ不要の3DポーカーチップWebアプリ" />
     <meta
       name="twitter:description"
-      content="スマホ平置きで3Dクレイチップを滑らせるポーカーチップアプリ。サイドポット自動分割・精算ガイド対応。"
+      content="手元の3Dクレイチップを長押しで滑らせる直感操作。サイドポット計算も精算も全自動。"
     />
     <meta name="twitter:image" content="https://rikutoyamada01.github.io/chip-glide/og-image.png" />
 
-    <!-- PWA / Icons / Mobile Web App -->
+    <!-- PWA / Icons -->
     <meta name="theme-color" content="#091510" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Chip Glide" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
+
+    <!-- Structured Data (SEO / AEO) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "Chip Glide",
+            "applicationCategory": "GameApplication",
+            "operatingSystem": "Web, iOS Safari, Android Chrome",
+            "url": "https://rikutoyamada01.github.io/chip-glide/",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "JPY"
+            },
+            "description": "スマホをテーブルに平置きして3Dクレイチップを操作する、登録不要・サーバーレスP2Pポーカーチップアプリ。"
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "アカウント登録やアプリインストールは必要ですか？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "どちらも不要です。ブラウザからそのまま開いてすぐ遊べます。ホーム画面に追加すればフルスクリーンでも使えます。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "トランプは必要ですか？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "はい。Chip Glideはリアルなトランプで遊ぶホームゲーム向けの3Dチップ専用アプリです。手札やボードの情報は入力不要で、チップのやり取りとポット計算だけを担います。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "試合の途中でSBやBBを変更したり、途中参加やリバイはできますか？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "できます。卓の管理メニューからSBとBBを次のハンド予約または即時反映で変更でき、途中参加・離席・リバイもすべてチップ保存則を保ったまま処理されます。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "誤操作してしまった場合、1手戻せますか？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "ホスト端末の管理メニューまたはショーダウン画面から、1手戻す操作およびハンド中止によるチップ返却がいつでも可能です。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "iPhoneのSafariで画面が消えたり裏回りしたりしても大丈夫ですか？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Screen Wake Lock APIによるスリープ抑止と、ホスト状態のローカル自動保存およびスナップショット復元により、ブラウザ復帰時も卓の状態を維持できます。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "プレイヤー名やゲーム履歴は外部サーバーに保存されますか？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "保存されません。ゲーム進行は端末間P2Pで完結し、個人情報やプレイヤー名・ルームコードを外部送信しない設計です。"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <a class="skip-link" href="#main-content">本文へスキップ</a>
+
+    <!-- Minimal Solid Top Navigation -->
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#top" aria-label="Chip Glide トップ">
+          <img src="./favicon.svg" alt="" width="24" height="24" class="brand-mark" />
+          <span class="brand-name">CHIP GLIDE</span>
+        </a>
+
+        <nav class="site-nav" aria-label="ページ内ナビゲーション">
+          <a href="#experience">操作体験</a>
+          <a href="#features">機能</a>
+          <a href="#how-to-play">遊び方</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+
+        <div class="header-actions">
+          <a class="btn-primary button-sm" href="./app/" data-testid="hp-nav-launch">
+            卓を開く
+          </a>
+          <button
+            type="button"
+            class="menu-toggle"
+            aria-label="メニューを開く"
+            aria-expanded="false"
+            aria-controls="mobile-nav"
+            id="menu-toggle"
+          >
+            <span class="menu-bar"></span>
+            <span class="menu-bar"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Full-Height Solid Panel -->
+      <div class="mobile-nav" id="mobile-nav" hidden>
+        <nav class="mobile-nav-links" aria-label="モバイルメニュー">
+          <a href="#experience">操作体験</a>
+          <a href="#features">機能</a>
+          <a href="#how-to-play">遊び方</a>
+          <a href="#faq">よくある質問</a>
+          <a href="https://github.com/rikutoyamada01/chip-glide" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+        </nav>
+        <div class="mobile-nav-cta">
+          <a class="btn-primary button-md full-width" href="./app/?mode=demo">
+            デモ卓を今すぐ触る
+          </a>
+          <a class="btn-secondary button-md full-width" href="./app/?tab=host">
+            ホストとして卓を作る
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <!-- 1. HERO (Above the Fold) -->
+      <section id="top" class="hero">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <h1 class="heading-1 hero-title">
+              物理チップいらず。<br />
+              スマホを置けば、<br />
+              そこがポーカー卓。
+            </h1>
+            <p class="body-3 hero-sub">
+              手元の3Dクレイチップを長押しで滑らせ、コールもレイズもオールインも指先ひとつ。
+              サイドポット分割から試合中のSB/BB変更、最終精算まで自動で完結する登録不要のポーカーチップアプリです。
+            </p>
+
+            <div class="hero-cta-group">
+              <a
+                class="btn-primary button-md"
+                href="./app/?mode=demo"
+                data-testid="hp-hero-demo"
+              >
+                4人デモ卓を今すぐ触る
+              </a>
+              <a
+                class="btn-link button-sm"
+                href="./app/?tab=host"
+                data-testid="hp-hero-host"
+              >
+                ホストとして卓を作る →
+              </a>
+            </div>
+
+            <dl class="hero-proof tabular" aria-label="プロダクト仕様の要点">
+              <div>
+                <dt>利用条件</dt>
+                <dd>登録不要 · 無料</dd>
+              </div>
+              <div>
+                <dt>物理演算コア</dt>
+                <dd>3.4KB C/WASM</dd>
+              </div>
+              <div>
+                <dt>卓の同期</dt>
+                <dd>サーバーレスP2P</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="hero-visual">
+            <div class="device-frame">
+              <img
+                src="./images/hp-glide.webp"
+                alt="Chip Glideの3Dポーカー卓画面。手元の3Dクレイチップからシフトレバーを上へスライドし、中央の2カラムPOT表示で追加レイズ額を確認している様子"
+                width="540"
+                height="1169"
+                fetchpriority="high"
+                decoding="async"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. INTERACTIVE OPERATION SHOWCASE -->
+      <section id="experience" class="section reveal">
+        <div class="container">
+          <div class="section-head">
+            <h2 class="heading-3">
+              数える手間をなくし、<br />
+              チップを押し出す快感だけを残す。
+            </h2>
+            <p class="body-3 section-lead">
+              テーブルに平置きしたスマホを斜め上から見下ろす前提で設計。操作部と確認部を上下に分離しているため、自分の指で金額が隠れません。
+            </p>
+          </div>
+
+          <div class="experience-grid">
+            <div class="experience-controls">
+              <div class="tab-bar" role="tablist" aria-label="操作プレビュー切替">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="true"
+                  class="tab-btn is-active"
+                  data-shot-tab="glide"
+                >
+                  上スライドでレイズ
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="false"
+                  class="tab-btn"
+                  data-shot-tab="fold"
+                >
+                  左スライドでフォールド
+                </button>
+              </div>
+
+              <div class="experience-panel" data-shot-panel="glide">
+                <h3 class="heading-5">1/2 Pot・Potに吸い付くシフトレバー</h3>
+                <p class="body-3">
+                  手元の3Dチップ山を長押しして上に滑らせるだけで、非線形スライダーが額面を連続調整。1/2 PotとPotの目盛りには軽く吸着し、最上部では0.6秒のタメ演出付きでALL INへ移行します。
+                </p>
+                <ul class="fact-list">
+                  <li><strong>中央2カラムHUD</strong>：総POT額と追加レイズ額を指の届かない位置に同時表示</li>
+                  <li><strong>残りスタック連動</strong>：自席プレートに流出予定額をリアルタイム表示</li>
+                  <li><strong>ダブルタップ即応</strong>：トントンと2回叩くだけでチェックまたはコール</li>
+                </ul>
+              </div>
+
+              <div class="experience-panel" data-shot-panel="fold" hidden>
+                <h3 class="heading-5">迷わず降りられる左分岐とキャンセル安全帯</h3>
+                <p class="body-3">
+                  長押しから左へ引き込めばフォールド、下へ戻せばキャンセル。離す瞬間まで確定しないため、平置きプレイ中の誤タップを防ぎながらテンポ良くハンドを進められます。
+                </p>
+                <ul class="fact-list">
+                  <li><strong>下部の補助バー併用</strong>：FOLD / CALL / RAISE / ALL IN の1タップ操作にも対応</li>
+                  <li><strong>数値直接入力</strong>：RAISEパネルから任意の金額をテンキー入力可能</li>
+                  <li><strong>擬似触覚フィードバック</strong>：iOSでも鋭いアタック音と微振動演出で手応えを確保</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="experience-stage">
+              <div class="device-frame device-frame-sm">
+                <img
+                  id="experience-img"
+                  src="./images/hp-glide.webp"
+                  alt="手元の3Dチップから上へスライドしてレイズ額を調整している画面"
+                  width="540"
+                  height="1169"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. MANDATORY TAGLINE REVEAL SECTION (landing-page-design B11) -->
+      <section class="section tagline-section" aria-label="プロダクトタグライン">
+        <div class="container">
+          <p class="heading-2 tagline-reveal" id="tagline-reveal">
+            <span class="tl-phrase">チップを数える時間を、</span>
+            <span class="tl-phrase">勝負の駆け引きへ。</span>
+            <span class="tl-phrase">配る、積む、滑らせる。</span>
+            <span class="tl-phrase tl-gold">テーブルの上の熱狂だけを、そのまま手のひらに。</span>
+          </p>
+        </div>
+      </section>
+
+      <!-- 4. OUTCOME-DRIVEN FEATURES WITH REAL SCREENSHOTS -->
+      <section id="features" class="section">
+        <div class="container">
+          <div class="section-head reveal">
+            <h2 class="heading-3">ホームゲームの面倒を、ルール単位で自動化。</h2>
+            <p class="body-3 section-lead">
+              ノーリミット・ホールデムの細かい進行ルールを検証可能な純粋ロジックで実装。チップ保存則を数学的に保証しています。
+            </p>
+          </div>
+
+          <div class="feature-rows">
+            <!-- Feature A: Side Pots -->
+            <article class="feature-row reveal">
+              <div class="feature-text">
+                <h3 class="heading-4">複数人オールインのサイドポットを完全自動分割</h3>
+                <p class="body-3">
+                  スタック差のある3人・4人のオールインでも、Main PotからSide Potまで獲得資格のあるプレイヤーごとに自動で切り分けます。チョップ時の端数チップもルール通りボタン左隣から順番に配分します。
+                </p>
+                <ul class="fact-list">
+                  <li><strong>単独獲得の自動判定</strong>：コールされなかった超過分は自動で該当者へ配分</li>
+                  <li><strong>ショーダウン直前のやり直し</strong>：誤って進んだ場合も画面内から1手戻すことが可能</li>
+                  <li><strong>ヘッズアップ規約準拠</strong>：2人卓ではBTN＝SB（プリフロップ先手・ポストフロップ後手）を自動適用</li>
+                </ul>
+              </div>
+              <div class="feature-media">
+                <div class="device-frame device-frame-sm">
+                  <img
+                    src="./images/hp-showdown.webp"
+                    alt="Main PotとSide Pot 1〜3に自動分割され、勝者またはチョップをタップで選べるショーダウン画面"
+                    width="540"
+                    height="1169"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+              </div>
+            </article>
+
+            <!-- Feature B: Mid-Game SB/BB & Undo -->
+            <article class="feature-row feature-row-reverse reveal">
+              <div class="feature-text">
+                <h3 class="heading-4">試合中のSB/BB変更、1手戻す、途中参加も卓上で即対応</h3>
+                <p class="body-3">
+                  トーナメント風のブラインドアップも、キャッシュゲームの途中参加・リバイ・離席もハンバーガーメニューから即座に操作できます。ハンド進行中のブラインド変更は「次ハンド予約」と「今すぐ反映」を選択可能です。
+                </p>
+                <ul class="fact-list">
+                  <li><strong>チップを消さないハンド中止</strong>：進行中のハンドを中止すると投入チップを全員へ自動返却</li>
+                  <li><strong>安全な1手戻す（Undo）</strong>：操作ミス時も3Dテーブル上のチップ山まで正確に巻き戻し</li>
+                  <li><strong>リアルタイムスタッツ</strong>：POTや席タップでVPIP・PFR・収支と公開アクション履歴を確認</li>
+                </ul>
+              </div>
+              <div class="feature-media">
+                <div class="device-frame device-frame-sm">
+                  <img
+                    src="./images/hp-drawer.webp"
+                    alt="卓の管理メニュー画面。現在の進行状況、1手戻す、ハンド中止、試合中SB/BBプリセットと次ハンド予約表示が確認できる"
+                    width="540"
+                    height="1169"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+              </div>
+            </article>
+
+            <!-- Feature C: Settlement -->
+            <article class="feature-row reveal">
+              <div class="feature-text">
+                <h3 class="heading-4">試合終了と同時に、最小送金ルートの精算表を出力</h3>
+                <p class="body-3">
+                  ゲームを終了すると、途中退席者やリバイ分も含めた全員の最終収支を集計。総チップ一致を自動検証したうえで「誰が誰にいくら払うか」を最小回数に整理し、ワンタップでテキストコピーできます。
+                </p>
+                <ul class="fact-list">
+                  <li><strong>チップ保存則の検証表示</strong>：全バイイン合計と残チップ合計の一致を明示</li>
+                  <li><strong>最小送金ガイド</strong>：LINEやDiscordへそのまま貼れる精算テキストを1タップコピー</li>
+                  <li><strong>進行中終了の安全設計</strong>：ハンド途中で終了しても場のチップを返却してから精算</li>
+                </ul>
+              </div>
+              <div class="feature-media">
+                <div class="device-frame device-frame-sm">
+                  <img
+                    src="./images/hp-settlement.webp"
+                    alt="試合終了時の精算画面。総チップ一致チェック、全員の最終チップと収支、最小送金ルートとコピーボタンが表示されている"
+                    width="540"
+                    height="1169"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. HOW IT WORKS (3 Steps) -->
+      <section id="how-to-play" class="section section-surface reveal">
+        <div class="container">
+          <div class="section-head">
+            <h2 class="heading-3">卓を囲んでから30秒でスタート。</h2>
+            <p class="body-3 section-lead">
+              用意するのはトランプ1組と各自のスマートフォンだけ。ホストが卓を開き、参加者が入室すればすぐ配れます。
+            </p>
+          </div>
+
+          <ol class="steps-grid">
+            <li class="step-card">
+              <span class="step-kicker caption-3">STEP 1</span>
+              <h3 class="title-1">ホストが卓を作る</h3>
+              <p class="body-6">
+                初期チップとSB・BBを決めて卓を作成。4桁のルームコードが自動発行されます。
+              </p>
+            </li>
+            <li class="step-card">
+              <span class="step-kicker caption-3">STEP 2</span>
+              <h3 class="title-1">音波チャイムかコードで着席</h3>
+              <p class="body-6">
+                ホスト端末から鳴らす高域チャイムをマイク受信するか、4桁コード入力ですぐ着席できます。
+              </p>
+            </li>
+            <li class="step-card">
+              <span class="step-kicker caption-3">STEP 3</span>
+              <h3 class="title-1">スマホを置いてプレイ＆精算</h3>
+              <p class="body-6">
+                3Dチップを滑らせて勝負。終了時は管理メニューから精算表を出力してコピーするだけです。
+              </p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- 6. ENGINEERING CRAFT STRIP (Verified Real Specs Only) -->
+      <section class="section reveal" aria-label="技術設計の特徴">
+        <div class="container">
+          <div class="section-head">
+            <h2 class="heading-4">バッテリーを食わない、軽さと堅牢さの設計。</h2>
+          </div>
+
+          <div class="specs-grid tabular">
+            <div class="spec-card">
+              <strong class="heading-4 gold">3.4KB</strong>
+              <span class="title-4">C/WASM 物理コア</span>
+              <p class="caption-2">
+                共有メモリ経由のゼロコピー物理演算でクレイチップの滑走と衝突を再現。
+              </p>
+            </div>
+            <div class="spec-card">
+              <strong class="heading-4 gold">1 Draw Call</strong>
+              <span class="title-4">オンデマンド3D描画</span>
+              <p class="caption-2">
+                全チップを単一InstancedMeshで描画し、静止時は描画ループを完全停止。
+              </p>
+            </div>
+            <div class="spec-card">
+              <strong class="heading-4 gold">9 Bytes</strong>
+              <span class="title-4">バイナリ同期パケット</span>
+              <p class="caption-2">
+                アクション通知を9バイトに圧縮し、サーバーレスP2Pで低遅延同期。
+              </p>
+            </div>
+            <div class="spec-card">
+              <strong class="heading-4 gold">1,500+ Steps</strong>
+              <span class="title-4">不変条件ファズ検証</span>
+              <p class="caption-2">
+                チップ保存則・サイドポット資格・Undo整合性を自動テストで常時検証。
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. FAQ (SEO / AEO) -->
+      <section id="faq" class="section section-surface reveal">
+        <div class="container faq-container">
+          <div class="section-head">
+            <h2 class="heading-3">よくある質問</h2>
+          </div>
+
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary class="title-2">アカウント登録やアプリインストールは必要ですか？</summary>
+              <p class="body-3">
+                どちらも不要です。ブラウザからそのまま開いてすぐに遊べます。スマートフォンの「ホーム画面に追加」を使うと、次回から1タップでアプリ画面をフルスクリーン起動できます。
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary class="title-2">本当に無料で使えますか？トランプは必要ですか？</summary>
+              <p class="body-3">
+                完全無料で利用できます。Chip Glideはリアルなトランプで遊ぶ対面ポーカー向けの3Dチップアプリなので、トランプ1組をご用意ください。伏せ札や手札の情報は一切入力しません。
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary class="title-2">試合の途中でSBやBBを上げたり、途中参加・リバイはできますか？</summary>
+              <p class="body-3">
+                はい。画面左上のメニュー（または上部バーのSB/BB表示）からいつでも変更できます。ハンド進行中に変更した場合は「次ハンドから適用」で安全に予約でき、必要に応じて「今すぐ反映」も選べます。途中参加・離席・リバイもすべて収支に自動反映されます。
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary class="title-2">誤ってタップしてしまった場合、1手戻せますか？</summary>
+              <p class="body-3">
+                ホスト端末の管理メニュー（およびショーダウン画面）からいつでも「1手戻す」が実行できます。進行中のハンドをやり直したい場合は「ハンド中止（返却）」で場のチップを全員へ戻せます。
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary class="title-2">iPhone（iOS Safari）で画面が暗くなったり切り替えたりしても大丈夫ですか？</summary>
+              <p class="body-3">
+                プレイ中はScreen Wake Lock APIで自動スリープを抑止し、ホスト端末の卓状態はブラウザ内に自動保存されます。WebGLコンテキストロストからの自動復帰にも対応しています。
+              </p>
+            </details>
+
+            <details class="faq-item">
+              <summary class="title-2">プレイヤー名や対戦データは外部サーバーに送られますか？</summary>
+              <p class="body-3">
+                送られません。ゲーム状態は端末間のP2P通信とローカル保存のみで動作します。診断ログ出力機能もプレイヤー名・ルームコード・IPアドレスを機械的に除外する匿名設計です。
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. FINAL CTA -->
+      <section class="section final-cta reveal">
+        <div class="container final-cta-box">
+          <h2 class="heading-3">まずは1人で、3Dチップの手触りを試す。</h2>
+          <p class="body-3 final-cta-sub">
+            登録不要・0円で4人デモ卓をすぐ起動できます。そのまま友達とのホスト卓作成へも進めます。
+          </p>
+          <div class="final-cta-actions">
+            <a
+              class="btn-primary button-md"
+              href="./app/?mode=demo"
+              data-testid="hp-final-demo"
+            >
+              4人デモ卓を今すぐ触る
+            </a>
+            <a
+              class="btn-secondary button-md"
+              href="./app/?tab=host"
+              data-testid="hp-final-host"
+            >
+              ホストとして卓を作る
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Honest Minimal Footer (Zero Dead Links) -->
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="./favicon.svg" alt="" width="20" height="20" class="brand-mark" />
+          <span class="brand-name">CHIP GLIDE</span>
+        </div>
+        <nav class="footer-links" aria-label="フッターリンク">
+          <a href="./app/">アプリを開く</a>
+          <a href="./app/?mode=demo">4人デモ卓</a>
+          <a href="https://github.com/rikutoyamada01/chip-glide" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+        </nav>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/hp/main.ts"></script>
   </body>
 </html>

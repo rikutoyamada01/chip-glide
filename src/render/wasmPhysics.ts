@@ -29,12 +29,19 @@ export interface WasmPhysicsExports {
   consume_impact_energy: () => number;
 }
 
+function resolveDefaultWasmUrl(): string {
+  if (typeof window === 'undefined') return './wasm/chip_physics.wasm';
+  return /\/app(\/|$)/.test(window.location.pathname)
+    ? '../wasm/chip_physics.wasm'
+    : './wasm/chip_physics.wasm';
+}
+
 export class ChipPhysicsBridge {
   private exports: WasmPhysicsExports | null = null;
   private stateView: Float32Array | null = null;
   private stride = 10;
 
-  public async init(wasmUrl = './wasm/chip_physics.wasm'): Promise<boolean> {
+  public async init(wasmUrl = resolveDefaultWasmUrl()): Promise<boolean> {
     try {
       const response = await fetch(wasmUrl);
       const bytes = await response.arrayBuffer();

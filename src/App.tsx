@@ -464,6 +464,22 @@ export function App() {
     const onUnload = () => telemetryRef.current?.flush('pagehide');
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onUnload);
+
+    // Support direct ?mode=demo entry from Product HP CTA (one-time)
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('mode') === 'demo' && !sessionRef.current) {
+      window.history.replaceState({}, '', window.location.pathname);
+      void handleStartSession({
+        mode: 'demo',
+        playerName: 'You',
+        roomCode: 'DEMO',
+        initialStack: 2000,
+        smallBlind: 10,
+        bigBlind: 20,
+        pairingMethod: 'demo',
+      });
+    }
+
     return () => {
       detachVis?.();
       document.removeEventListener('visibilitychange', onVisibility);

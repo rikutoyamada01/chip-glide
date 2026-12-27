@@ -26,8 +26,15 @@ function generateRoomCode(): string {
   return out;
 }
 
+function getInitialTab(): 'quick' | 'host' | 'join' {
+  if (typeof window === 'undefined') return 'quick';
+  const param = new URLSearchParams(window.location.search).get('tab');
+  if (param === 'host' || param === 'join') return param;
+  return 'quick';
+}
+
 export function Lobby({ onStart, onSonicPairingResult }: LobbyProps) {
-  const [tab, setTab] = useState<'quick' | 'host' | 'join'>('quick');
+  const [tab, setTab] = useState<'quick' | 'host' | 'join'>(getInitialTab);
   const [playerName, setPlayerName] = useState('You');
   const [roomCode, setRoomCode] = useState(() => generateRoomCode());
   const [joinCode, setJoinCode] = useState('');
@@ -83,11 +90,16 @@ export function Lobby({ onStart, onSonicPairingResult }: LobbyProps) {
   return (
     <div className="lobby-root">
       <div className="lobby-card">
-        <div className="lobby-brand">
-          <h1>CHIP GLIDE</h1>
-          <p className="lobby-subtitle">
-            Three.js 3D卓 / C-WASM物理 / サーバーレスP2P
-          </p>
+        <div className="lobby-brand lobby-brand-row">
+          <div>
+            <h1>CHIP GLIDE</h1>
+            <p className="lobby-subtitle">
+              Three.js 3D卓 / C-WASM物理 / サーバーレスP2P
+            </p>
+          </div>
+          <a href="../" className="btn-ghost-sm lobby-home-link">
+            ← トップ
+          </a>
         </div>
 
         <div className="lobby-tabs" role="tablist">
