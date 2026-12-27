@@ -82,8 +82,16 @@ int32_t spawn_chip(float x, float y, float z, float denom_idx, float group_tag) 
     chip_state[i + 4] = 0.0f;
     chip_state[i + 5] = 0.0f;
     chip_state[i + 6] = 0.0f;
-    // Subtle natural resting yaw variation so edge spots aren't robotically aligned
-    chip_state[i + 7] = fast_rand() * 6.2831853f;
+    // Deterministic hand-stacked resting yaw (+/-13deg around upright) so live raise
+    // preview re-spawns never spin chips and denomination numerals stay readable.
+    int32_t layer_id = (int32_t)(y * 23.0f + 0.5f);
+    uint32_t h = ((uint32_t)layer_id * 73856093u) ^
+                 ((uint32_t)(int32_t)denom_idx * 19349663u) ^
+                 ((uint32_t)(int32_t)group_tag * 83492791u);
+    h ^= h >> 13;
+    h *= 0x5bd1e995u;
+    h ^= h >> 15;
+    chip_state[i + 7] = ((float)(h & 0x3FFu) / 1023.0f - 0.5f) * 0.44f;
     chip_state[i + 8] = 0.0f;
     chip_state[i + 9] = 0.0f;
     chip_state[i + 10] = 0.0f;
@@ -106,18 +114,18 @@ int32_t launch_chip(
     chip_state[i + 3] = vx;
     chip_state[i + 4] = vy;
     chip_state[i + 5] = vz;
-    chip_state[i + 6] = (fast_rand() - 0.5f) * 0.42f;
-    chip_state[i + 8] = (fast_rand() - 0.5f) * 0.42f;
-    // Realistic pitch/yaw/roll spin when tossed onto felt
-    chip_state[i + 9] = (fast_rand() - 0.5f) * 5.2f;
-    chip_state[i + 10] = (fast_rand() - 0.5f) * 11.0f;
-    chip_state[i + 11] = (fast_rand() - 0.5f) * 5.2f;
+    chip_state[i + 6] = (fast_rand() - 0.5f) * 0.28f;
+    chip_state[i + 8] = (fast_rand() - 0.5f) * 0.28f;
+    // Controlled realistic pitch/yaw/roll spin when tossed onto felt
+    chip_state[i + 9] = (fast_rand() - 0.5f) * 3.2f;
+    chip_state[i + 10] = (fast_rand() - 0.5f) * 4.5f;
+    chip_state[i + 11] = (fast_rand() - 0.5f) * 3.2f;
     return idx;
 }
 
 /**
  * Slides all chips in a given group toward (tx, tz) with clay-chip inertia,
- * natural yaw spin, and optional dramatic all-in avalanche.
+ * controlled yaw spin, and optional dramatic all-in avalanche.
  */
 __attribute__((export_name("glide_group_to")))
 void glide_group_to(float from_tag, float to_tag, float tx, float tz, float power, uint32_t avalanche) {
@@ -127,22 +135,22 @@ void glide_group_to(float from_tag, float to_tag, float tx, float tz, float powe
             float dx = tx - chip_state[i + 0];
             float dz = tz - chip_state[i + 2];
             float height_factor = clampf(chip_state[i + 1] * 2.4f, 0.0f, 1.0f);
-            float spread_x = (fast_rand() - 0.5f) * (avalanche ? 1.85f : 0.42f);
-            float spread_z = (fast_rand() - 0.5f) * (avalanche ? 1.45f : 0.34f);
+            float spread_x = (fast_rand() - 0.5f) * (avalanche ? 1.85f : 0.36f);
+            float spread_z = (fast_rand() - 0.5f) * (avalanche ? 1.45f : 0.30f);
 
             // Upper chips in a sliding tower lag/topple slightly forward like real stacks
-            float top_boost = 1.0f + height_factor * (avalanche ? 0.32f : 0.14f);
+            float top_boost = 1.0f + height_factor * (avalanche ? 0.32f : 0.12f);
             chip_state[i + 3] = (dx + spread_x) * power * top_boost;
             chip_state[i + 4] = avalanche
-                ? (1.1f + fast_rand() * 2.1f + height_factor * 0.6f)
-                : (0.28f + fast_rand() * 0.35f + height_factor * 0.15f);
+                ? (1.1f + fast_rand() * 2.0f + height_factor * 0.55f)
+                : (0.20f + fast_rand() * 0.28f + height_factor * 0.12f);
             chip_state[i + 5] = (dz + spread_z) * power * top_boost;
 
-            chip_state[i + 6] = (fast_rand() - 0.5f) * (avalanche ? 0.85f : 0.22f);
-            chip_state[i + 8] = (fast_rand() - 0.5f) * (avalanche ? 0.85f : 0.22f);
-            chip_state[i + 9] = (fast_rand() - 0.5f) * (avalanche ? 7.5f : 2.8f);
-            chip_state[i + 10] = (fast_rand() - 0.5f) * (avalanche ? 13.5f : 6.2f);
-            chip_state[i + 11] = (fast_rand() - 0.5f) * (avalanche ? 7.5f : 2.8f);
+            chip_state[i + 6] = (fast_rand() - 0.5f) * (avalanche ? 0.65f : 0.12f);
+            chip_state[i + 8] = (fast_rand() - 0.5f) * (avalanche ? 0.65f : 0.12f);
+            chip_state[i + 9] = (fast_rand() - 0.5f) * (avalanche ? 5.2f : 1.5f);
+            chip_state[i + 10] = (fast_rand() - 0.5f) * (avalanche ? 5.8f : 1.6f);
+            chip_state[i + 11] = (fast_rand() - 0.5f) * (avalanche ? 5.2f : 1.5f);
             chip_state[i + 13] = to_tag;
         }
     }
