@@ -1,26 +1,40 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { computeSettlement } from '../core/invariants';
 import {
   getCallAmount,
   getMinRaiseTotal,
   getTotalPot,
+  getValidActions,
 } from '../core/pokerEngine';
 import { computeTableStats, formatActionJa } from '../core/playerStats';
+import { isContestedPot } from '../core/sidePots';
 import type { ActionType, GameState, Player } from '../core/types';
-import { PokerTable3D } from '../render/PokerTable3D';
+import { PokerTable3D, type RenderPerfSample } from '../render/PokerTable3D';
 import type { SoundEngine } from '../audio/soundEngine';
+import type { DrawerSectionFocus } from './HostDrawer';
 
 interface TableViewProps {
   state: GameState;
   localPlayerId: string;
+  isHostAuthority: boolean;
   sound: SoundEngine;
   wakeLockActive: boolean;
+  toastMessage: string | null;
   onAction: (playerId: string, action: ActionType, amount?: number) => void;
   onHoverStaging: (amount: number) => void;
   onResolveShowdown: (winnersByPotId: Record<string, string[]>) => void;
   onStartNextHand: () => void;
+  onUndo: () => void;
+  onReopenGame: () => void;
+  onResetMatch: () => void;
+  onLeaveRoom: () => void;
   onToggleBB: () => void;
-  onOpenDrawer: () => void;
+  onOpenDrawer: (focus?: DrawerSectionFocus) => void;
   onToggleDev: () => void;
+  onRenderPerfSample?: (sample: RenderPerfSample) => void;
+  onWebGLContextLost?: () => void;
+  onWebGLContextRestored?: () => void;
+  onWasmInitResult?: (ok: boolean) => void;
 }
 
 type GestureMode = 'none' | 'cancel' | 'base' | 'raise' | 'allin' | 'fold';
@@ -55,15 +69,25 @@ function getSeatPos(idx: number, total: number): { left: string; top: string; x3
 export function TableView({
   state,
   localPlayerId,
+  isHostAuthority,
   sound,
   wakeLockActive,
+  toastMessage,
   onAction,
   onHoverStaging,
   onResolveShowdown,
   onStartNextHand,
+  onUndo,
+  onReopenGame,
+  onResetMatch,
+  onLeaveRoom,
   onToggleBB,
   onOpenDrawer,
   onToggleDev,
+  onRenderPerfSample,
+  onWebGLContextLost,
+  onWebGLContextRestored,
+  onWasmInitResult,
 }: TableViewProps) {
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const table3dRef = useRef<PokerTable3D | null>(null);
@@ -86,8 +110,10 @@ export function TableView({
   const [allInBanner, setAllInBanner] = useState<string | null>(null);
   const [selectedWinners, setSelectedWinners] = useState<Record<string, string[]>>({});
   const [showGestureHint, setShowGestureHint] = useState(true);
+  const [copiedSettlement, setCopiedSettlement] = useState(false);
 
   const tableStats = useMemo(() => computeTableStats(state), [state]);
+  const settlement = useMemo(() => computeSettlement(state), [state]);
   const selectedPlayerStats = selectedStatsPlayerId
     ? tableStats.playerStats[selectedStatsPlayerId] ?? null
     : null;
@@ -98,7 +124,7 @@ export function TableView({
   const chargeStartRef = useRef<number | null>(null);
   const lastTapTimeRef = useRef(0);
   const lastSnapRef = useRef<string | null>(null);
-  const lastLogIdRef = useRef<string | null>(null);
+  const lastEventSeqRef = useRef<number>(state.eventSeq);
   const sliderTrackRef = useRef<HTMLDivElement | null>(null);
 
   const localPlayer = useMemo(
@@ -107,19 +133,21 @@ export function TableView({
   );
 
   const opponents = useMemo(() => {
+    if (!localPlayer) return [];
     const ordered = [...state.players].sort((a, b) => a.seatIndex - b.seatIndex);
     const myIdx = ordered.findIndex((p) => p.id === localPlayer.id);
     if (myIdx < 0) return ordered.slice(1);
     return [...ordered.slice(myIdx + 1), ...ordered.slice(0, myIdx)];
-  }, [state.players, localPlayer.id]);
+  }, [state.players, localPlayer]);
 
-  const isMyTurn =
-    state.activePlayerId === localPlayer.id &&
-    state.street !== 'idle' &&
-    state.street !== 'showdown';
+  const validActions = useMemo(
+    () => getValidActions(state, localPlayer.id),
+    [state, localPlayer.id]
+  );
 
+  const isMyTurn = validActions.canFold;
   const callAmount = getCallAmount(state, localPlayer.id);
-  const canCheck = isMyTurn && callAmount === 0;
+  const canCheck = validActions.canCheck;
   const minRaiseTotal = getMinRaiseTotal(state, localPlayer.id);
   const minRaiseAdd = Math.min(
     localPlayer.stack,
@@ -189,9 +217,13 @@ export function TableView({
     if (!canvasHostRef.current) return;
     const t3d = new PokerTable3D(canvasHostRef.current, {
       onChipImpact: (energy) => sound.playChipClick(Math.min(1.5, energy * 0.45)),
+      onPerfSample: (sample) => onRenderPerfSample?.(sample),
+      onWebGLContextLost: () => onWebGLContextLost?.(),
+      onWebGLContextRestored: () => onWebGLContextRestored?.(),
     });
     table3dRef.current = t3d;
-    void t3d.init().then(() => {
+    void t3d.init().then((ok) => {
+      onWasmInitResult?.(ok);
       t3d.setTheme(state.settings.themeId);
       t3d.resetTableChips(getTotalPot(state), localPlayer.stack);
     });
@@ -217,11 +249,27 @@ export function TableView({
     table3dRef.current?.setTheme(state.settings.themeId);
   }, [state.settings.themeId]);
 
-  // Animate opponent actions
+  // Synchronize 3D pot & animate opponent actions cleanly (never replay stale tosses on Undo/Abort!)
   useEffect(() => {
+    const isRewindOrReset =
+      state.eventSeq < lastEventSeqRef.current ||
+      state.lastTransitionType === 'UNDO' ||
+      state.lastTransitionType === 'UNDO_TO_PLAYER_TURN' ||
+      state.lastTransitionType === 'ABORT_HAND' ||
+      state.lastTransitionType === 'END_GAME' ||
+      state.lastTransitionType === 'START_HAND';
+
+    if (isRewindOrReset) {
+      lastEventSeqRef.current = state.eventSeq;
+      table3dRef.current?.resetTableChips(getTotalPot(state), localPlayer.stack);
+      return;
+    }
+
+    if (state.eventSeq === lastEventSeqRef.current) return;
+    lastEventSeqRef.current = state.eventSeq;
+
     const latest = state.actionLog[state.actionLog.length - 1];
-    if (!latest || latest.id === lastLogIdRef.current) return;
-    lastLogIdRef.current = latest.id;
+    if (!latest) return;
 
     if (latest.playerId !== localPlayer.id && latest.amount > 0) {
       const oppIdx = opponents.findIndex((o) => o.id === latest.playerId);
@@ -229,12 +277,18 @@ export function TableView({
       if (latest.action === 'allin') {
         table3dRef.current?.tossOpponentChipsToPot(latest.amount, pos.x3d, pos.z3d, true);
         sound.playAllInImpact();
-      } else if (latest.action !== 'win' && latest.action !== 'rebuy' && latest.action !== 'join') {
+      } else if (
+        latest.action === 'call' ||
+        latest.action === 'bet' ||
+        latest.action === 'raise' ||
+        latest.action === 'blind'
+      ) {
         table3dRef.current?.tossOpponentChipsToPot(latest.amount, pos.x3d, pos.z3d, false);
         sound.playFeltGlide(false);
       }
     }
-  }, [state.actionLog, localPlayer.id, opponents, sound]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.stateVersion, state.eventSeq, localPlayer.id, localPlayer.stack]);
 
   useEffect(() => {
     if (!state.lastAllInEvent) return;
@@ -247,7 +301,7 @@ export function TableView({
 
   useEffect(() => {
     closeAllPreviews();
-    if (state.street === 'idle') {
+    if (state.street === 'idle' || state.street === 'ended') {
       table3dRef.current?.resetTableChips(0, localPlayer.stack);
     }
     if (state.street === 'showdown') {
@@ -257,8 +311,11 @@ export function TableView({
       }
       setSelectedWinners(defaults);
     }
+    if (state.street !== 'ended') {
+      setCopiedSettlement(false);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.activePlayerId, state.street, state.handNumber]);
+  }, [state.activePlayerId, state.street, state.handNumber, state.stateVersion]);
 
   const stopAllInCharge = () => {
     if (chargeRafRef.current !== null) {
@@ -516,6 +573,15 @@ export function TableView({
     }
 
     // 4. Vertical Raise Track -> slime stretches up the track & morphs into precision bar / ALL IN dome!
+    if (!validActions.canBetOrRaise) {
+      stopAllInCharge();
+      setGestureMode('base');
+      setLeverOffset({ x: 0, y: 0 });
+      setSlimeVec({ x: 0, y: 0 });
+      setSelectedAddAmount(callAmount);
+      setSnappedLabel(null);
+      return;
+    }
     const pos = Math.max(0, Math.min(1, (rawUp - 24) / TRACK_HEIGHT_PX));
     const { amount, snap } = posToAmountWithSnap(pos);
     const snappedPos = amountToPos(amount);
@@ -585,6 +651,29 @@ export function TableView({
     onResolveShowdown(selectedWinners);
   };
 
+  const handleCopySettlement = async () => {
+    const lines: string[] = [
+      `CHIP GLIDE 精算結果 (ROOM: ${state.roomCode} / ${state.handNumber}ハンド)`,
+      '--- 収支 ---',
+      ...settlement.entries.map(
+        (e) =>
+          `${e.name}: ${e.net >= 0 ? `+${e.net}` : e.net} (残 ${e.finalStack} / 買 ${e.totalBuyIn})`
+      ),
+    ];
+    if (settlement.transfers.length > 0) {
+      lines.push('--- 精算ガイド ---');
+      for (const tr of settlement.transfers) {
+        lines.push(`${tr.fromName} → ${tr.toName}: ${tr.amount.toLocaleString()}`);
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setCopiedSettlement(true);
+    } catch {
+      setCopiedSettlement(false);
+    }
+  };
+
   const getRoleBadge = (p: Player): string | null =>
     p.seatIndex === state.dealerSeatIndex ? 'D' : null;
 
@@ -601,13 +690,13 @@ export function TableView({
       {/* Fullscreen Three.js 3D Felt + Real 3D Chip Stacks */}
       <div className="canvas-layer" ref={canvasHostRef} data-testid="table-canvas" />
 
-      {/* Minimal Top Strip (36px) */}
+      {/* Minimal Top Strip (always reachable above overlays) */}
       <header className="top-strip">
         <button
           className="strip-btn"
           onClick={() => {
             sound.playUiTap();
-            onOpenDrawer();
+            onOpenDrawer('top');
           }}
           data-testid="btn-open-drawer"
           aria-label="メニュー"
@@ -615,15 +704,34 @@ export function TableView({
           ≡
         </button>
 
-        <div className="strip-center-label">
+        <button
+          type="button"
+          className="strip-center-label strip-blinds-btn"
+          onClick={() => {
+            sound.playUiTap();
+            onOpenDrawer('blinds');
+          }}
+          disabled={!isHostAuthority}
+          data-testid="btn-open-blinds"
+          title={isHostAuthority ? 'タップして SB/BB を変更' : undefined}
+        >
           <span className="strip-street">
-            {state.street === 'idle' ? 'READY' : state.street.toUpperCase()}
+            {state.street === 'idle'
+              ? 'READY'
+              : state.street === 'ended'
+                ? 'ENDED'
+                : state.street.toUpperCase()}
           </span>
           <span className="strip-sep">/</span>
-          <span className="strip-blinds tabular">
+          <span className="strip-blinds tabular" data-testid="top-blinds-label">
             SB {state.settings.smallBlind} · BB {state.settings.bigBlind}
           </span>
-        </div>
+          {state.pendingBlinds && (
+            <span className="strip-pending-blinds tabular" data-testid="top-pending-blinds">
+              → {state.pendingBlinds.smallBlind}/{state.pendingBlinds.bigBlind}
+            </span>
+          )}
+        </button>
 
         <div className="strip-right">
           <button
@@ -636,16 +744,18 @@ export function TableView({
           >
             {state.settings.displayInBB ? 'BB' : '実数'}
           </button>
-          <button
-            className="strip-btn-text dev-trigger"
-            onClick={() => {
-              sound.playUiTap();
-              onToggleDev();
-            }}
-            data-testid="btn-toggle-dev"
-          >
-            DEV
-          </button>
+          {state.roomCode === 'DEMO' && (
+            <button
+              className="strip-btn-text dev-trigger"
+              onClick={() => {
+                sound.playUiTap();
+                onToggleDev();
+              }}
+              data-testid="btn-toggle-dev"
+            >
+              DEV
+            </button>
+          )}
           <span
             className={`wakelock-tag ${wakeLockActive ? 'on' : ''}`}
             title={wakeLockActive ? 'Screen Wake Lock ON' : 'Connected'}
@@ -654,6 +764,13 @@ export function TableView({
           </span>
         </div>
       </header>
+
+      {/* Engine Validation / Info Toast */}
+      {toastMessage && (
+        <div className="engine-toast" data-testid="engine-toast">
+          {toastMessage}
+        </div>
+      )}
 
       {/* Solid All-In Ticker */}
       {allInBanner && (
@@ -1180,12 +1297,12 @@ export function TableView({
       )}
 
       {/* Clean Full-Width Bottom Action Bar (player stack moved to unified middle-left seat plate) */}
-      {!raisePanelOpen && (
+      {!raisePanelOpen && state.street !== 'ended' && (
         <footer className={`bottom-assist-bar ${isMyTurn ? 'my-turn' : ''}`}>
           <div className="assist-actions">
             <button
               className="assist-btn assist-fold"
-              disabled={!isMyTurn}
+              disabled={!validActions.canFold}
               onClick={executeFold}
               data-testid="btn-fold"
             >
@@ -1195,7 +1312,7 @@ export function TableView({
             {callAmount > 0 ? (
               <button
                 className="assist-btn assist-call"
-                disabled={!isMyTurn}
+                disabled={!validActions.canCall}
                 onClick={executeCall}
                 data-testid="btn-call"
               >
@@ -1204,7 +1321,7 @@ export function TableView({
             ) : (
               <button
                 className="assist-btn assist-check"
-                disabled={!canCheck}
+                disabled={!validActions.canCheck}
                 onClick={executeCheck}
                 data-testid="btn-check"
               >
@@ -1214,16 +1331,17 @@ export function TableView({
 
             <button
               className="assist-btn assist-raise"
-              disabled={!isMyTurn || localPlayer.stack <= callAmount}
+              disabled={!validActions.canBetOrRaise}
               onClick={() => openRaisePanel(minRaiseAdd)}
               data-testid="btn-reraise-toggle"
+              title={validActions.isRaiseLocked ? 'ショートオールインのため再レイズ不可' : undefined}
             >
               {state.currentBet > 0 ? 'RAISE' : 'BET'}
             </button>
 
             <button
               className="assist-btn assist-allin"
-              disabled={!isMyTurn || localPlayer.stack <= 0}
+              disabled={!validActions.canAllIn}
               onClick={() => openRaisePanel(maxAdd)}
               data-testid="btn-allin"
             >
@@ -1237,39 +1355,165 @@ export function TableView({
       {state.street === 'showdown' && (
         <div className="showdown-overlay" data-testid="showdown-overlay">
           <div className="showdown-card">
-            <h3>SHOWDOWN — 勝者を選択</h3>
+            <div className="sheet-head">
+              <h3>SHOWDOWN — 勝者を選択</h3>
+              {isHostAuthority && state.undoStack.length > 0 && (
+                <button
+                  className="btn-ghost-sm"
+                  onClick={onUndo}
+                  data-testid="btn-showdown-undo"
+                >
+                  1手戻す
+                </button>
+              )}
+            </div>
             <p className="muted">複数タップでチョップ（端数はボタン左隣から自動配分）</p>
-            {state.pots.map((pot) => (
-              <div key={pot.id} className="pot-winner-group">
-                <div className="pot-winner-head">
-                  <strong>{pot.label}</strong>
-                  <span className="tabular">{formatChips(pot.amount)}</span>
+            {state.pots.map((pot) => {
+              const contested = isContestedPot(pot);
+              const soleWinner = !contested
+                ? state.players.find((p) => p.id === pot.eligiblePlayerIds[0])
+                : null;
+              return (
+                <div key={pot.id} className="pot-winner-group">
+                  <div className="pot-winner-head">
+                    <strong>{pot.label}</strong>
+                    <span className="tabular">{formatChips(pot.amount)}</span>
+                  </div>
+                  {contested ? (
+                    <div className="winner-chips-row">
+                      {pot.eligiblePlayerIds.map((pid) => {
+                        const pl = state.players.find((p) => p.id === pid);
+                        if (!pl) return null;
+                        const active = (selectedWinners[pot.id] ?? []).includes(pid);
+                        return (
+                          <button
+                            key={pid}
+                            className={`winner-select-btn ${active ? 'selected' : ''}`}
+                            onClick={() => toggleWinnerSelection(pot.id, pid)}
+                            data-testid={`winner-${pot.id}-${pid}`}
+                          >
+                            {pl.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="pot-auto-award">
+                      単独獲得（自動配分）: <strong>{soleWinner?.name ?? '—'}</strong>
+                    </div>
+                  )}
                 </div>
-                <div className="winner-chips-row">
-                  {pot.eligiblePlayerIds.map((pid) => {
-                    const pl = state.players.find((p) => p.id === pid);
-                    if (!pl) return null;
-                    const active = (selectedWinners[pot.id] ?? []).includes(pid);
-                    return (
-                      <button
-                        key={pid}
-                        className={`winner-select-btn ${active ? 'selected' : ''}`}
-                        onClick={() => toggleWinnerSelection(pot.id, pid)}
-                        data-testid={`winner-${pot.id}-${pid}`}
-                      >
-                        {pl.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+              );
+            })}
+            {isHostAuthority ? (
+              <button
+                className="btn-sharp-gold"
+                onClick={confirmShowdown}
+                data-testid="btn-confirm-showdown"
+              >
+                ポットを勝者へ配分
+              </button>
+            ) : (
+              <p className="muted">ホストによる勝者確定を待機しています...</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Game Ended Settlement Overlay */}
+      {state.street === 'ended' && (
+        <div className="showdown-overlay" data-testid="settlement-overlay">
+          <div className="showdown-card settlement-card">
+            <div className="sheet-head">
+              <h3>GAME SETTLED — 試合終了・精算</h3>
+              <span className="settlement-balance-tag tabular">
+                {settlement.isBalanced ? '総チップ一致 ✓' : '要確認'}
+              </span>
+            </div>
+            <p className="muted tabular">
+              ROOM: {state.roomCode} · {state.handNumber} ハンド · 総チップ{' '}
+              {settlement.totalChips.toLocaleString()}
+            </p>
+
+            <table className="stacks-table">
+              <thead>
+                <tr>
+                  <th>PLAYER</th>
+                  <th>最終</th>
+                  <th>買込</th>
+                  <th>収支</th>
+                </tr>
+              </thead>
+              <tbody>
+                {settlement.entries.map((entry) => (
+                  <tr key={entry.playerId}>
+                    <td>
+                      <strong>{entry.name}</strong>
+                      {entry.isCashedOut ? <span className="muted"> (退席)</span> : null}
+                    </td>
+                    <td className="tabular">{entry.finalStack.toLocaleString()}</td>
+                    <td className="tabular muted">{entry.totalBuyIn.toLocaleString()}</td>
+                    <td className={`tabular ${entry.net >= 0 ? 'pos' : 'neg'}`}>
+                      {entry.net >= 0 ? `+${entry.net.toLocaleString()}` : entry.net.toLocaleString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="settlement-transfers">
+              <div className="stats-section-title">精算ガイド（最小送金ルート）</div>
+              {settlement.transfers.length === 0 ? (
+                <p className="muted">全員プラマイゼロのため精算は不要です。</p>
+              ) : (
+                <ul className="transfer-list">
+                  {settlement.transfers.map((tr, i) => (
+                    <li key={`${tr.fromId}-${tr.toId}-${i}`} className="tabular">
+                      <span>
+                        <strong>{tr.fromName}</strong> → <strong>{tr.toName}</strong>
+                      </span>
+                      <strong className="gold">{tr.amount.toLocaleString()}</strong>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <button
+              className="btn-secondary"
+              onClick={() => void handleCopySettlement()}
+              data-testid="btn-copy-settlement"
+            >
+              {copiedSettlement ? '精算結果をコピーしました' : '精算テキストをコピー'}
+            </button>
+
+            <div className="drawer-btn-row">
+              {isHostAuthority && (
+                <button
+                  className="btn-secondary"
+                  onClick={onReopenGame}
+                  data-testid="btn-settlement-reopen"
+                >
+                  試合に戻る
+                </button>
+              )}
+              {state.roomCode === 'DEMO' && (
+                <button
+                  className="btn-warning"
+                  onClick={onResetMatch}
+                  data-testid="btn-settlement-new"
+                >
+                  新しく遊ぶ
+                </button>
+              )}
+            </div>
+
             <button
               className="btn-sharp-gold"
-              onClick={confirmShowdown}
-              data-testid="btn-confirm-showdown"
+              onClick={onLeaveRoom}
+              data-testid="btn-settlement-lobby"
             >
-              ポットを勝者へ配分
+              ロビーへ戻る
             </button>
           </div>
         </div>
@@ -1278,10 +1522,21 @@ export function TableView({
       {/* Upgraded Table STATS & Hand Action History Sheet (opened by tapping Center POT) */}
       {boardOpen && (
         <div className="sheet-backdrop" onClick={() => setBoardOpen(false)}>
-          <div className="board-sheet stats-sheet" onClick={(e) => e.stopPropagation()} data-testid="board-sheet">
+          <div
+            className="board-sheet stats-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="テーブルスタッツ"
+            onClick={(e) => e.stopPropagation()}
+            data-testid="board-sheet"
+          >
             <div className="sheet-head">
               <h3>TABLE STATS · ハンド #{state.handNumber}</h3>
-              <button className="btn-icon" onClick={() => setBoardOpen(false)}>
+              <button
+                className="btn-icon"
+                onClick={() => setBoardOpen(false)}
+                aria-label="閉じる"
+              >
                 ✕
               </button>
             </div>
@@ -1392,6 +1647,9 @@ export function TableView({
         <div className="sheet-backdrop" onClick={() => setSelectedStatsPlayerId(null)}>
           <div
             className="board-sheet stats-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="プレイヤースタッツ"
             onClick={(e) => e.stopPropagation()}
             data-testid="player-stats-sheet"
           >
@@ -1403,7 +1661,11 @@ export function TableView({
                 </h3>
                 <span className="play-style-badge">{selectedPlayerStats.playStyle}</span>
               </div>
-              <button className="btn-icon" onClick={() => setSelectedStatsPlayerId(null)}>
+              <button
+                className="btn-icon"
+                onClick={() => setSelectedStatsPlayerId(null)}
+                aria-label="閉じる"
+              >
                 ✕
               </button>
             </div>

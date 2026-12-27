@@ -6,4 +6,5 @@ public/wasm/*.wasm
 .firebase/
 firebase-debug*.log
 *.log
+*.tsbuildinfo
 .DS_Store

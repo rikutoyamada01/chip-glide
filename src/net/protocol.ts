@@ -1,4 +1,5 @@
-import type { ActionType } from '../core/types';
+import { DEFAULT_SETTINGS } from '../core/pokerEngine';
+import type { ActionType, GameSnapshot } from '../core/types';
 
 export const MSG_ACTION_INTENT = 0x01;
 export const MSG_CHIP_HOVER = 0x02;
@@ -71,17 +72,17 @@ export function encodePingPong(isPong: boolean, timestamp: number): Uint8Array {
 }
 
 /**
- * Encodes a full/delta JSON snapshot into a binary frame:
- * [MsgType:1B][StateVer:4B][PayloadLen:2B][UTF8...]
+ * Encodes a full/delta JSON snapshot into a binary frame with 32-bit payload length:
+ * [MsgType:1B][StateVer:4B][PayloadLen:4B][UTF8...]
  */
 export function encodeSnapshotSync(stateVersion: number, json: string): Uint8Array {
   const payload = new TextEncoder().encode(json);
-  const buf = new ArrayBuffer(7 + payload.byteLength);
+  const buf = new ArrayBuffer(9 + payload.byteLength);
   const view = new DataView(buf);
   view.setUint8(0, MSG_SNAPSHOT_SYNC);
   view.setUint32(1, stateVersion >>> 0, false);
-  view.setUint16(5, payload.byteLength & 0xffff, false);
-  new Uint8Array(buf, 7).set(payload);
+  view.setUint32(5, payload.byteLength >>> 0, false);
+  new Uint8Array(buf, 9).set(payload);
   return new Uint8Array(buf);
 }
 
@@ -90,8 +91,8 @@ export function encodeJoinRequest(playerId: string, playerName: string): Uint8Ar
   const buf = new ArrayBuffer(3 + payload.byteLength);
   const view = new DataView(buf);
   view.setUint8(0, MSG_JOIN_REQ);
-  view.setUint16(1, payload.byteLength & 0xffff, false);
-  new Uint8Array(buf, 3).set(payload);
+  view.setUint16(1, Math.min(0xffff, payload.byteLength), false);
+  new Uint8Array(buf, 3).set(payload.subarray(0, 0xffff));
   return new Uint8Array(buf);
 }
 
@@ -131,10 +132,11 @@ export function decodePacket(bytes: Uint8Array): DecodedPacket | null {
       };
     }
     case MSG_SNAPSHOT_SYNC: {
-      if (bytes.byteLength < 7) return null;
+      if (bytes.byteLength < 9) return null;
       const stateVersion = view.getUint32(1, false);
-      const len = view.getUint16(5, false);
-      const payload = bytes.subarray(7, 7 + len);
+      const len = view.getUint32(5, false);
+      if (9 + len > bytes.byteLength) return null;
+      const payload = bytes.subarray(9, 9 + len);
       return {
         type: 'snapshot_sync',
         stateVersion,
@@ -144,13 +146,66 @@ export function decodePacket(bytes: Uint8Array): DecodedPacket | null {
     case MSG_JOIN_REQ: {
       if (bytes.byteLength < 3) return null;
       const len = view.getUint16(1, false);
-      const parsed = JSON.parse(new TextDecoder().decode(bytes.subarray(3, 3 + len))) as {
-        playerId: string;
-        playerName: string;
-      };
-      return { type: 'join_req', playerId: parsed.playerId, playerName: parsed.playerName };
+      if (3 + len > bytes.byteLength) return null;
+      try {
+        const parsed = JSON.parse(new TextDecoder().decode(bytes.subarray(3, 3 + len))) as {
+          playerId?: unknown;
+          playerName?: unknown;
+        };
+        if (typeof parsed.playerId !== 'string' || typeof parsed.playerName !== 'string') {
+          return null;
+        }
+        return { type: 'join_req', playerId: parsed.playerId, playerName: parsed.playerName };
+      } catch {
+        return null;
+      }
     }
     default:
       return null;
+  }
+}
+
+/**
+ * Safely parses and normalizes a serialized GameSnapshot (from P2P or localStorage),
+ * migrating older snapshots cleanly and rejecting corrupted payloads.
+ */
+export function parseGameSnapshot(json: string): GameSnapshot | null {
+  try {
+    const raw = JSON.parse(json) as Partial<GameSnapshot> | null;
+    if (!raw || typeof raw !== 'object') return null;
+    if (typeof raw.roomCode !== 'string' || !Array.isArray(raw.players)) return null;
+    if (typeof raw.stateVersion !== 'number' || !Number.isFinite(raw.stateVersion)) return null;
+
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      ...(raw.settings && typeof raw.settings === 'object' ? raw.settings : {}),
+    };
+
+    return {
+      roomCode: raw.roomCode,
+      stateVersion: raw.stateVersion,
+      eventSeq: typeof raw.eventSeq === 'number' ? raw.eventSeq : raw.actionLog?.length ?? 0,
+      handNumber: typeof raw.handNumber === 'number' ? raw.handNumber : 0,
+      street: raw.street ?? 'idle',
+      settings,
+      pendingBlinds: raw.pendingBlinds ?? null,
+      players: raw.players,
+      cashedOutPlayers: Array.isArray(raw.cashedOutPlayers) ? raw.cashedOutPlayers : [],
+      dealerSeatIndex: typeof raw.dealerSeatIndex === 'number' ? raw.dealerSeatIndex : 0,
+      activePlayerId: raw.activePlayerId ?? null,
+      currentBet: typeof raw.currentBet === 'number' ? raw.currentBet : 0,
+      minRaiseDelta:
+        typeof raw.minRaiseDelta === 'number' ? raw.minRaiseDelta : settings.bigBlind,
+      raiseLockedPlayerIds: Array.isArray(raw.raiseLockedPlayerIds)
+        ? raw.raiseLockedPlayerIds
+        : [],
+      pots: Array.isArray(raw.pots) ? raw.pots : [],
+      actionLog: Array.isArray(raw.actionLog) ? raw.actionLog : [],
+      handHistory: Array.isArray(raw.handHistory) ? raw.handHistory : [],
+      lastAllInEvent: raw.lastAllInEvent,
+      lastTransitionType: raw.lastTransitionType,
+    };
+  } catch {
+    return null;
   }
 }

@@ -15,6 +15,8 @@ export interface StarTransportCallbacks {
   onPacket: (packet: DecodedPacket, byteLength: number) => void;
   onStatusChange: (status: TransportStatus) => void;
   onRttUpdate?: (rttMs: number) => void;
+  onReconnectComplete?: (durationMs: number) => void;
+  onPacketDecodeError?: (byteLength: number) => void;
 }
 
 /**
@@ -36,6 +38,7 @@ export class StarP2PTransport {
   >();
   private seq = 0;
   private pingTimer: number | null = null;
+  private reconnectingSince: number | null = null;
 
   constructor(roomCode: string, isHost: boolean, callbacks: StarTransportCallbacks) {
     this.roomCode = roomCode.toUpperCase();
@@ -53,7 +56,10 @@ export class StarP2PTransport {
       this.bc.onmessage = (ev: MessageEvent<ArrayBuffer>) => {
         const bytes = new Uint8Array(ev.data);
         const decoded = decodePacket(bytes);
-        if (!decoded) return;
+        if (!decoded) {
+          this.callbacks.onPacketDecodeError?.(bytes.byteLength);
+          return;
+        }
         if (decoded.type === 'ping') {
           this.sendRaw(encodePingPong(true, decoded.timestamp), true);
           return;
@@ -132,12 +138,28 @@ export class StarP2PTransport {
 
   private wireDataChannel(dc: RTCDataChannel): void {
     dc.binaryType = 'arraybuffer';
-    dc.onopen = () => this.callbacks.onStatusChange('connected');
-    dc.onclose = () => this.callbacks.onStatusChange('reconnecting');
+    dc.onopen = () => {
+      if (this.reconnectingSince !== null) {
+        const elapsed = Math.max(0, performance.now() - this.reconnectingSince);
+        this.reconnectingSince = null;
+        this.callbacks.onReconnectComplete?.(elapsed);
+      }
+      this.callbacks.onStatusChange('connected');
+    };
+    dc.onclose = () => {
+      if (this.reconnectingSince === null) {
+        this.reconnectingSince = performance.now();
+      }
+      this.callbacks.onStatusChange('reconnecting');
+    };
     dc.onmessage = (ev: MessageEvent<ArrayBuffer>) => {
       const bytes = new Uint8Array(ev.data);
       const decoded = decodePacket(bytes);
-      if (decoded) this.callbacks.onPacket(decoded, bytes.byteLength);
+      if (!decoded) {
+        this.callbacks.onPacketDecodeError?.(bytes.byteLength);
+        return;
+      }
+      this.callbacks.onPacket(decoded, bytes.byteLength);
     };
   }
 

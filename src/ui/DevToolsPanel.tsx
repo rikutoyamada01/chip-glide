@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import type { GameState } from '../core/types';
-import type { SessionMetrics } from '../net/iosResilience';
+import type { SessionMetrics, StructuredLogEntry } from '../observability';
 
 interface DevToolsPanelProps {
   open: boolean;
@@ -8,6 +9,7 @@ interface DevToolsPanelProps {
   localPlayerId: string;
   autoOpponents: boolean;
   metrics: SessionMetrics;
+  recentLogs: StructuredLogEntry[];
   onSwitchSeat: (playerId: string) => void;
   onToggleAutoOpponents: (enabled: boolean) => void;
   onTriggerMultiAllIn: () => void;
@@ -23,6 +25,7 @@ export function DevToolsPanel({
   localPlayerId,
   autoOpponents,
   metrics,
+  recentLogs,
   onSwitchSeat,
   onToggleAutoOpponents,
   onTriggerMultiAllIn,
@@ -30,6 +33,8 @@ export function DevToolsPanel({
   onResetDemoTable,
   onDealNextHand,
 }: DevToolsPanelProps) {
+  const [showLogs, setShowLogs] = useState(false);
+
   if (!open) return null;
 
   return (
@@ -93,9 +98,38 @@ export function DevToolsPanel({
 
         <div className="dev-stats-line tabular">
           <span>Ver:{state.stateVersion}</span>
-          <span>Pots:{state.pots.length}</span>
-          <span>Pkt:{metrics.lastPacketBytes || 9}B</span>
-          <span>WL:{metrics.wakeLockActive ? 'ON' : 'OFF'}</span>
+          <span>FPS:{metrics.avgFps > 0 ? metrics.avgFps : '—'}</span>
+          <span>WASM:{metrics.avgWasmStepMs > 0 ? `${metrics.avgWasmStepMs}ms` : '—'}</span>
+          <span>Rej:{metrics.rejectedCommandCount}</span>
+          <span>GL-Lost:{metrics.webglContextLostCount}</span>
+        </div>
+
+        <div className="dev-group">
+          <button
+            className="btn-ghost-sm"
+            onClick={() => setShowLogs((v) => !v)}
+            data-testid="dev-toggle-logs"
+          >
+            {showLogs
+              ? `構造化ログを隠す (${recentLogs.length})`
+              : `構造化ログを表示 (${recentLogs.length}件 · PII除外)`}
+          </button>
+          {showLogs && (
+            <div className="dev-log-list tabular" data-testid="dev-log-list">
+              {recentLogs.length === 0 ? (
+                <div className="muted">ログなし</div>
+              ) : (
+                [...recentLogs].reverse().map((entry) => (
+                  <div key={entry.seq} className={`dev-log-row level-${entry.level}`}>
+                    <span className="dev-log-tag">
+                      {entry.level.toUpperCase()}·{entry.domain}
+                    </span>
+                    <span className="dev-log-ev">{entry.event}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

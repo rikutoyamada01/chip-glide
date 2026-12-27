@@ -1,19 +1,39 @@
 import type { Player, PotSlice } from './types';
 
+function isPotEligible(player: Player): boolean {
+  return player.status === 'active' || player.status === 'allin';
+}
+
 /**
  * Computes Main Pot and Side Pots from each player's totalContributed in the current hand.
- * Folded players' chips stay in the pot, but folded players are not eligible to win.
+ * Only `active` and `allin` players are eligible to win pot slices; chips contributed by
+ * `folded` or `sitting_out` players remain as dead money in the pot.
+ *
+ * Invariant: whenever at least one live player has contributed, sum(pots.amount) === sum(totalContributed).
  */
 export function calculateSidePots(players: Player[]): PotSlice[] {
   const contributors = players.filter((p) => p.totalContributed > 0);
   if (contributors.length === 0) return [];
 
-  // Collect distinct positive contribution levels from non-folded players (plus max level)
+  const allLive = players.filter(isPotEligible);
+  if (allLive.length === 0) return [];
+
+  const liveContributors = contributors.filter(isPotEligible);
+  if (liveContributors.length === 0) {
+    const deadMoney = contributors.reduce((sum, p) => sum + p.totalContributed, 0);
+    return [
+      {
+        id: 'main',
+        label: 'Main Pot',
+        amount: deadMoney,
+        eligiblePlayerIds: allLive.map((p) => p.id),
+      },
+    ];
+  }
+
   const levelsSet = new Set<number>();
   for (const p of contributors) {
-    if (p.status !== 'folded' || p.totalContributed > 0) {
-      levelsSet.add(p.totalContributed);
-    }
+    levelsSet.add(p.totalContributed);
   }
   const levels = Array.from(levelsSet).sort((a, b) => a - b);
 
@@ -30,7 +50,7 @@ export function calculateSidePots(players: Player[]): PotSlice[] {
     for (const p of contributors) {
       if (p.totalContributed >= level) {
         sliceAmount += delta;
-        if (p.status !== 'folded') {
+        if (isPotEligible(p)) {
           eligible.push(p.id);
         }
       } else if (p.totalContributed > prevLevel) {
@@ -39,7 +59,6 @@ export function calculateSidePots(players: Player[]): PotSlice[] {
     }
 
     if (sliceAmount > 0 && eligible.length > 0) {
-      // Merge consecutive slices that have the exact same eligible players
       const prev = rawSlices[rawSlices.length - 1];
       if (
         prev &&
@@ -66,9 +85,13 @@ export function calculateSidePots(players: Player[]): PotSlice[] {
   }));
 }
 
+export function isContestedPot(pot: PotSlice): boolean {
+  return pot.eligiblePlayerIds.length > 1;
+}
+
 /**
  * Distributes a pot among winners (supporting split/chop).
- * Odd chips are awarded one by one clockwise starting left of the dealer button.
+ * Odd chips are awarded one by one clockwise starting immediately left of the dealer button.
  */
 export function splitPotAmount(
   potAmount: number,
@@ -77,15 +100,16 @@ export function splitPotAmount(
   dealerSeatIndex: number
 ): Map<string, number> {
   const payouts = new Map<string, number>();
-  if (winnerIds.length === 0 || potAmount <= 0) return payouts;
+  const uniqueWinners = Array.from(new Set(winnerIds));
+  if (uniqueWinners.length === 0 || potAmount <= 0) return payouts;
 
-  const baseShare = Math.floor(potAmount / winnerIds.length);
-  let remainder = potAmount - baseShare * winnerIds.length;
+  const baseShare = Math.floor(potAmount / uniqueWinners.length);
+  let remainder = potAmount - baseShare * uniqueWinners.length;
 
   // Order winners clockwise starting immediately left of the dealer button
   const maxSeat = Math.max(1, ...players.map((p) => p.seatIndex + 1));
   const seatMap = new Map(players.map((p) => [p.id, p.seatIndex]));
-  const orderedWinners = [...winnerIds].sort((a, b) => {
+  const orderedWinners = [...uniqueWinners].sort((a, b) => {
     const seatA = seatMap.get(a) ?? 0;
     const seatB = seatMap.get(b) ?? 0;
     const distA = (seatA - dealerSeatIndex - 1 + maxSeat * 2) % maxSeat;

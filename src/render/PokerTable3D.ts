@@ -12,8 +12,18 @@ export const GROUP_POT = 0;
 export const GROUP_STAGING = 1;
 export const GROUP_RACK = 2;
 
+export interface RenderPerfSample {
+  avgFps: number;
+  avgWasmStepMs: number;
+  maxWasmStepMs: number;
+  frameCount: number;
+}
+
 export interface PokerTable3DCallbacks {
   onChipImpact?: (energy: number) => void;
+  onPerfSample?: (sample: RenderPerfSample) => void;
+  onWebGLContextLost?: () => void;
+  onWebGLContextRestored?: () => void;
 }
 
 /**
@@ -50,10 +60,17 @@ export class PokerTable3D {
   private shockwaveProgress = 1;
 
   private rafId: number | null = null;
+  private sweepTimerId: number | null = null;
   private lastTime = 0;
   private hitstopRemainingMs = 0;
   private shakeIntensity = 0;
   private baseCamPos = new THREE.Vector3(0, 4.95, 4.25);
+
+  // Zero-allocation scalar accumulators for active-frame FPS and WASM step duration
+  private perfFrameCount = 0;
+  private perfDtSumMs = 0;
+  private perfWasmSumMs = 0;
+  private perfWasmMaxMs = 0;
 
   private dummy = new THREE.Object3D();
   private tempColor = new THREE.Color();
@@ -178,8 +195,10 @@ export class PokerTable3D {
     this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.stopLoop();
+      this.callbacks.onWebGLContextLost?.();
     });
     this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      this.callbacks.onWebGLContextRestored?.();
       this.wakeAndRender();
     });
 
@@ -352,10 +371,15 @@ export class PokerTable3D {
   }
 
   public sweepPotToSeat(targetX: number, targetZ: number): void {
+    if (this.sweepTimerId !== null) {
+      window.clearTimeout(this.sweepTimerId);
+      this.sweepTimerId = null;
+    }
     this.physics.glideGroupTo(GROUP_POT, GROUP_POT, targetX, targetZ, 3.6, false);
     this.triggerRipple('#34c77b', targetX, targetZ);
     this.wakeAndRender();
-    window.setTimeout(() => {
+    this.sweepTimerId = window.setTimeout(() => {
+      this.sweepTimerId = null;
       this.physics.clearGroup(GROUP_POT);
       this.syncInstancesFromWasm();
       this.renderSingleFrame();
@@ -363,6 +387,10 @@ export class PokerTable3D {
   }
 
   public resetTableChips(potAmount: number, myStack: number): void {
+    if (this.sweepTimerId !== null) {
+      window.clearTimeout(this.sweepTimerId);
+      this.sweepTimerId = null;
+    }
     this.physics.reset();
     this.lastRackStack = -1;
     if (potAmount > 0) {
@@ -401,17 +429,41 @@ export class PokerTable3D {
     }
   }
 
+  private flushPerfSample(): void {
+    if (this.perfFrameCount <= 0 || this.perfDtSumMs <= 0) return;
+    const frames = this.perfFrameCount;
+    const effectiveDtMs = Math.max(this.perfDtSumMs, frames * (1000 / 120));
+    const avgFps = Math.min(120, (frames * 1000) / effectiveDtMs);
+    const avgWasmStepMs = this.perfWasmSumMs / frames;
+    const maxWasmStepMs = this.perfWasmMaxMs;
+
+    this.perfFrameCount = 0;
+    this.perfDtSumMs = 0;
+    this.perfWasmSumMs = 0;
+    this.perfWasmMaxMs = 0;
+
+    this.callbacks.onPerfSample?.({
+      avgFps,
+      avgWasmStepMs,
+      maxWasmStepMs,
+      frameCount: frames,
+    });
+  }
+
   private tick = (now: number): void => {
     const rawDtMs = Math.min(48, Math.max(4, now - this.lastTime));
     this.lastTime = now;
 
     let stillAnimating = false;
+    let wasmMs = 0;
 
     if (this.hitstopRemainingMs > 0) {
       this.hitstopRemainingMs = Math.max(0, this.hitstopRemainingMs - rawDtMs);
       stillAnimating = true;
     } else if (this.physics.isReady()) {
+      const t0 = performance.now();
       const active = this.physics.step(rawDtMs / 1000);
+      wasmMs = Math.max(0, performance.now() - t0);
       if (active) stillAnimating = true;
       const energy = this.physics.consumeImpactEnergy();
       if (energy > 0.35) {
@@ -445,9 +497,19 @@ export class PokerTable3D {
 
     this.renderer.render(this.scene, this.camera);
 
+    // Lightweight scalar performance accumulation (flushed every 30 frames or on loop sleep)
+    this.perfFrameCount += 1;
+    this.perfDtSumMs += rawDtMs;
+    this.perfWasmSumMs += wasmMs;
+    if (wasmMs > this.perfWasmMaxMs) this.perfWasmMaxMs = wasmMs;
+
     if (stillAnimating) {
+      if (this.perfFrameCount >= 30) {
+        this.flushPerfSample();
+      }
       this.rafId = requestAnimationFrame(this.tick);
     } else {
+      this.flushPerfSample();
       this.rafId = null;
     }
   };
@@ -494,6 +556,10 @@ export class PokerTable3D {
   };
 
   public dispose(): void {
+    if (this.sweepTimerId !== null) {
+      window.clearTimeout(this.sweepTimerId);
+      this.sweepTimerId = null;
+    }
     this.stopLoop();
     window.removeEventListener('resize', this.handleResize);
     this.renderer.dispose();

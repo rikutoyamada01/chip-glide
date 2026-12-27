@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { startSonicListener, type SonicBand } from '../net/sonicPairing';
+import type { PairingMethod } from '../observability';
 
 export interface LobbyStartConfig {
   mode: 'demo' | 'host' | 'guest';
@@ -8,10 +9,12 @@ export interface LobbyStartConfig {
   initialStack: number;
   smallBlind: number;
   bigBlind: number;
+  pairingMethod?: PairingMethod;
 }
 
 interface LobbyProps {
   onStart: (config: LobbyStartConfig) => void;
+  onSonicPairingResult?: (band: SonicBand, success: boolean) => void;
 }
 
 function generateRoomCode(): string {
@@ -23,34 +26,55 @@ function generateRoomCode(): string {
   return out;
 }
 
-export function Lobby({ onStart }: LobbyProps) {
+export function Lobby({ onStart, onSonicPairingResult }: LobbyProps) {
   const [tab, setTab] = useState<'quick' | 'host' | 'join'>('quick');
   const [playerName, setPlayerName] = useState('You');
   const [roomCode, setRoomCode] = useState(() => generateRoomCode());
   const [joinCode, setJoinCode] = useState('');
-  const [initialStack, setInitialStack] = useState(2000);
-  const [smallBlind, setSmallBlind] = useState(10);
-  const [bigBlind, setBigBlind] = useState(20);
+  const [initialStackText, setInitialStackText] = useState('2000');
+  const [smallBlindText, setSmallBlindText] = useState('10');
+  const [bigBlindText, setBigBlindText] = useState('20');
   const [listeningSonic, setListeningSonic] = useState(false);
   const [sonicBand, setSonicBand] = useState<SonicBand>('chime');
   const [sonicStatus, setSonicStatus] = useState('');
+  const [detectedViaSonic, setDetectedViaSonic] = useState<SonicBand | null>(null);
+
+  const parsedInitialStack = Math.floor(Number(initialStackText));
+  const parsedSB = Math.floor(Number(smallBlindText));
+  const parsedBB = Math.floor(Number(bigBlindText));
+  const hostConfigError =
+    !Number.isInteger(parsedInitialStack) || parsedInitialStack < 10
+      ? '初期チップは 10 以上にしてください'
+      : !Number.isInteger(parsedSB) || parsedSB < 1 || !Number.isInteger(parsedBB) || parsedBB < 1
+        ? 'SB / BB は 1 以上の整数にしてください'
+        : parsedSB > parsedBB
+          ? 'SB は BB 以下にしてください'
+          : null;
 
   const handleSonicListen = async () => {
     if (listeningSonic) return;
     setListeningSonic(true);
     setSonicStatus('周囲の招待音を待機中...');
+    let matched = false;
     try {
       const stop = await startSonicListener(sonicBand, (detected) => {
+        matched = true;
         setJoinCode(detected);
+        setDetectedViaSonic(sonicBand);
         setSonicStatus(`ルーム ${detected} を検出しました！`);
+        onSonicPairingResult?.(sonicBand, true);
         stop();
         setListeningSonic(false);
       });
       window.setTimeout(() => {
         stop();
         setListeningSonic(false);
+        if (!matched) {
+          onSonicPairingResult?.(sonicBand, false);
+        }
       }, 10000);
     } catch {
+      onSonicPairingResult?.(sonicBand, false);
       setSonicStatus('マイク許可が必要です（4桁コードでも参加できます）');
       setListeningSonic(false);
     }
@@ -129,8 +153,9 @@ export function Lobby({ onStart }: LobbyProps) {
                 <span>初期チップ</span>
                 <input
                   type="number"
-                  value={initialStack}
-                  onChange={(e) => setInitialStack(Number(e.target.value) || 1000)}
+                  inputMode="numeric"
+                  value={initialStackText}
+                  onChange={(e) => setInitialStackText(e.target.value)}
                   step={100}
                 />
               </label>
@@ -139,18 +164,21 @@ export function Lobby({ onStart }: LobbyProps) {
                 <div className="sb-bb-inputs">
                   <input
                     type="number"
-                    value={smallBlind}
-                    onChange={(e) => setSmallBlind(Number(e.target.value) || 5)}
+                    inputMode="numeric"
+                    value={smallBlindText}
+                    onChange={(e) => setSmallBlindText(e.target.value)}
                   />
                   <span>/</span>
                   <input
                     type="number"
-                    value={bigBlind}
-                    onChange={(e) => setBigBlind(Number(e.target.value) || 10)}
+                    inputMode="numeric"
+                    value={bigBlindText}
+                    onChange={(e) => setBigBlindText(e.target.value)}
                   />
                 </div>
               </label>
             </div>
+            {hostConfigError && <p className="field-error">{hostConfigError}</p>}
             <div className="room-code-preview">
               <span>ルームコード</span>
               <strong>{roomCode}</strong>
@@ -161,16 +189,18 @@ export function Lobby({ onStart }: LobbyProps) {
             <button
               className="btn-primary btn-large"
               data-testid="btn-create-host"
-              onClick={() =>
+              disabled={Boolean(hostConfigError)}
+              onClick={() => {
+                if (hostConfigError) return;
                 onStart({
                   mode: 'host',
-                  playerName: playerName || 'Host',
+                  playerName: playerName.trim() || 'Host',
                   roomCode,
-                  initialStack,
-                  smallBlind,
-                  bigBlind,
-                })
-              }
+                  initialStack: parsedInitialStack,
+                  smallBlind: parsedSB,
+                  bigBlind: parsedBB,
+                });
+              }}
             >
               ホストとして卓を開く
             </button>
@@ -223,11 +253,17 @@ export function Lobby({ onStart }: LobbyProps) {
               onClick={() =>
                 onStart({
                   mode: 'guest',
-                  playerName: playerName || 'Guest',
+                  playerName: playerName.trim() || 'Guest',
                   roomCode: joinCode.trim(),
-                  initialStack,
-                  smallBlind,
-                  bigBlind,
+                  initialStack: Number.isInteger(parsedInitialStack) && parsedInitialStack >= 10 ? parsedInitialStack : 2000,
+                  smallBlind: Number.isInteger(parsedSB) && parsedSB >= 1 ? parsedSB : 10,
+                  bigBlind: Number.isInteger(parsedBB) && parsedBB >= 1 ? parsedBB : 20,
+                  pairingMethod:
+                    detectedViaSonic === 'ultrasound'
+                      ? 'sonic-ultrasound'
+                      : detectedViaSonic === 'chime'
+                        ? 'sonic-chime'
+                        : 'code',
                 })
               }
             >

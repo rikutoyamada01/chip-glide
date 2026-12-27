@@ -51,6 +51,31 @@ export function formatActionJa(action: ActionLogEntry['action']): string {
       return '着席';
     case 'sit_out':
       return '離席';
+    case 'return':
+      return '復帰';
+    case 'remove':
+      return '退席';
+    case 'blinds_change':
+      return 'ブラインド変更';
+    case 'abort':
+      return 'ハンド中止';
+    case 'end_game':
+      return '試合終了';
+  }
+}
+
+export function formatStatusJa(status: Player['status']): string {
+  switch (status) {
+    case 'active':
+      return '参加中';
+    case 'folded':
+      return 'FOLD';
+    case 'allin':
+      return 'ALL-IN';
+    case 'sitting_out':
+      return '離席中';
+    case 'waiting_next_hand':
+      return '次ハンド参加';
   }
 }
 
@@ -92,7 +117,13 @@ export function computePlayerStats(state: GameState, player: Player): PlayerHudS
   }
 
   // Also count current active hand if player is seated in play
-  if (state.handNumber > 0 && state.street !== 'idle' && player.status !== 'sitting_out' && player.status !== 'waiting_next_hand') {
+  if (
+    state.handNumber > 0 &&
+    state.street !== 'idle' &&
+    state.street !== 'ended' &&
+    player.status !== 'sitting_out' &&
+    player.status !== 'waiting_next_hand'
+  ) {
     handsParticipated.add(state.handNumber);
   }
 
@@ -118,7 +149,13 @@ export function computePlayerStats(state: GameState, player: Player): PlayerHudS
   }
 
   const recentActions = entries
-    .filter((e) => VOLUNTARY_ACTIONS.has(e.action) || e.action === 'fold' || e.action === 'check' || e.action === 'win')
+    .filter(
+      (e) =>
+        VOLUNTARY_ACTIONS.has(e.action) ||
+        e.action === 'fold' ||
+        e.action === 'check' ||
+        e.action === 'win'
+    )
     .slice(-10)
     .reverse();
 
@@ -132,7 +169,7 @@ export function computePlayerStats(state: GameState, player: Player): PlayerHudS
     foldPct,
     allInCount,
     totalActions,
-    netProfit: player.stack - player.totalBuyIn,
+    netProfit: player.stack + player.totalContributed - player.totalBuyIn,
     playStyle,
     recentActions,
   };
@@ -144,9 +181,11 @@ export function computeTableStats(state: GameState): TableHudStats {
     playerStats[p.id] = computePlayerStats(state, p);
   }
 
-  const totalChipsInPlay =
-    state.players.reduce((sum, p) => sum + p.stack + p.bet, 0) +
-    state.pots.reduce((sum, pot) => sum + pot.amount, 0);
+  // Exact chip conservation: stack + totalContributed (never double-count bet + pots!)
+  const totalChipsInPlay = state.players.reduce(
+    (sum, p) => sum + p.stack + p.totalContributed,
+    0
+  );
 
   const hist = state.handHistory;
   const avgPot =
