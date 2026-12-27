@@ -1,12 +1,13 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [tailwindcss(), react()],
   // Relative base supports GitHub Pages subpath (/chip-glide/) and root hosting (Firebase/Cloudflare)
   base: './',
   build: {
@@ -21,6 +22,7 @@ export default defineConfig({
         manualChunks: {
           three: ['three'],
           react: ['react', 'react-dom'],
+          motion: ['motion'],
         },
       },
     },
