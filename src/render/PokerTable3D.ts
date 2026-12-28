@@ -36,7 +36,11 @@ export interface RenderPerfSample {
 }
 
 export interface PokerTable3DCallbacks {
-  onChipImpact?: (energy: number) => void;
+  onPhysicsAudio?: (
+    events: Float32Array | null,
+    eventCount: number,
+    feltSlideEnergy: number
+  ) => void;
   onPerfSample?: (sample: RenderPerfSample) => void;
   onWebGLContextLost?: () => void;
   onWebGLContextRestored?: () => void;
@@ -119,6 +123,7 @@ export class PokerTable3D {
   private dummy = new THREE.Object3D();
   private denomCounts = new Int32Array(DENOM_COUNT);
   private lastRackStack = -1;
+  private lastStagingDenoms: number[] = [];
 
   constructor(container: HTMLElement, callbacks: PokerTable3DCallbacks = {}) {
     this.container = container;
@@ -485,29 +490,75 @@ export class PokerTable3D {
   }
 
   /**
-   * Updates the live 3D sliding preview stack as the player slides up/down.
+   * Updates the live 3D finger-pushed raise stack inside the WASM physics solver.
+   * Staging chips remain physically alive and glide via kinematic spring toward `targetZ`,
+   * colliding with and pushing pot chips out of the way in real time (zero penetration!).
    */
   public setLiveGlidePreview(amount: number, progress01: number): void {
     if (!this.physics.isReady()) return;
-    this.physics.clearGroup(GROUP_STAGING);
-    if (amount > 0) {
-      const denoms = decomposeToChipDenoms(amount, 18);
-      const baseZ = 1.28 - Math.min(1, Math.max(0, progress01)) * 0.92;
-      denoms.forEach((denomIdx, idx) => {
+    if (amount <= 0) {
+      this.clearStaging();
+      return;
+    }
+
+    const clampedProgress = Math.min(1, Math.max(0, progress01));
+    const targetZ = 1.24 - clampedProgress * 0.98;
+    this.physics.setStagingTarget(0, targetZ, true);
+
+    const denoms = decomposeToChipDenoms(amount, 18);
+    const prev = this.lastStagingDenoms;
+    const isExactSame =
+      denoms.length === prev.length && denoms.every((d, i) => d === prev[i]);
+
+    if (!isExactSame) {
+      const twoBarrels = denoms.length > 9;
+      const prevTwoBarrels = prev.length > 9;
+      const isPrefixAppend =
+        prev.length > 0 &&
+        denoms.length > prev.length &&
+        twoBarrels === prevTwoBarrels &&
+        prev.every((d, i) => d === denoms[i]);
+
+      const computeOffset = (idx: number): { offX: number; layerY: number; offZ: number } => {
         const col = Math.floor(idx / 9);
         const row = idx % 9;
-        const x = (col === 0 ? -0.16 : 0.24) + ((idx % 3) - 1) * 0.005;
-        this.physics.spawnChip(x, 0.022 + row * 0.044, baseZ, denomIdx, GROUP_STAGING);
-      });
+        const baseOffX = twoBarrels ? (col === 0 ? -0.22 : 0.22) : 0;
+        const jx = ((idx % 3) - 1) * 0.005;
+        const jz = (((idx * 7) % 3) - 1) * 0.004;
+        return {
+          offX: baseOffX + jx,
+          layerY: 0.022 + row * 0.044,
+          offZ: jz,
+        };
+      };
+
+      if (isPrefixAppend) {
+        // Append only newly added chips from slightly above so they land with real WASM clacks
+        for (let idx = prev.length; idx < denoms.length; idx++) {
+          const { offX, layerY, offZ } = computeOffset(idx);
+          this.physics.spawnStagingChip(offX, layerY, offZ, denoms[idx], true);
+        }
+      } else {
+        this.physics.clearGroup(GROUP_STAGING);
+        this.physics.setStagingTarget(0, targetZ, true);
+        denoms.forEach((denomIdx, idx) => {
+          const { offX, layerY, offZ } = computeOffset(idx);
+          this.physics.spawnStagingChip(offX, layerY, offZ, denomIdx, false);
+        });
+      }
+      this.lastStagingDenoms = denoms;
     }
+
     this.syncInstancesFromWasm();
-    this.renderSingleFrame();
+    this.wakeAndRender();
   }
 
   public clearStaging(): void {
+    this.physics.setStagingTarget(0, 1.28, false);
     this.physics.clearGroup(GROUP_STAGING);
+    this.lastStagingDenoms = [];
     this.syncInstancesFromWasm();
-    this.renderSingleFrame();
+    this.wakeAndRender();
   }
 
   public setAllInChargeTension(charging: boolean): void {
@@ -524,37 +575,41 @@ export class PokerTable3D {
   public commitGlideToPot(amount: number, isAllIn = false): void {
     if (!this.physics.isReady()) return;
     this.baseCamPos.set(0, 4.92, 4.22);
+    this.physics.setStagingTarget(0, 1.28, false);
+
     if (isAllIn) {
       this.hitstopRemainingMs = 110;
       this.shakeIntensity = 0.11;
       this.triggerRipple('#c83e37', 0, 0.16);
       this.physics.glideGroupTo(GROUP_RACK, GROUP_POT, 0, 0.16, 4.4, true);
+      this.physics.glideGroupTo(GROUP_STAGING, GROUP_POT, 0, 0.16, 4.4, true);
       this.lastRackStack = 0;
+      this.lastStagingDenoms = [];
     } else {
-      this.physics.clearGroup(GROUP_STAGING);
-      const denoms = decomposeToChipDenoms(amount, 12);
-      denoms.forEach((d, idx) => {
-        const col = Math.floor(idx / 6);
-        const row = idx % 6;
-        this.physics.spawnChip(
-          (col - 0.5) * 0.35,
-          0.022 + row * 0.044,
-          1.2,
-          d,
-          GROUP_STAGING
-        );
-      });
+      // If the player was already pushing live physical staging chips, release them seamlessly!
+      if (this.lastStagingDenoms.length > 0) {
+        this.physics.glideGroupTo(GROUP_STAGING, GROUP_POT, 0, 0.16, 2.4, false);
+        this.lastStagingDenoms = [];
+      } else {
+        this.physics.clearGroup(GROUP_STAGING);
+        const denoms = decomposeToChipDenoms(amount, 12);
+        const twoCols = denoms.length > 6;
+        denoms.forEach((d, idx) => {
+          const col = Math.floor(idx / 6);
+          const row = idx % 6;
+          this.physics.spawnChip(
+            twoCols ? (col - 0.5) * 0.44 : 0,
+            0.022 + row * 0.044,
+            1.18,
+            d,
+            GROUP_STAGING
+          );
+        });
+        this.physics.glideGroupTo(GROUP_STAGING, GROUP_POT, 0, 0.16, 3.2, false);
+      }
       this.shakeIntensity = 0.018;
       this.triggerRipple('#d9ae43', 0, 0.22);
     }
-    this.physics.glideGroupTo(
-      GROUP_STAGING,
-      GROUP_POT,
-      0,
-      0.16,
-      isAllIn ? 4.4 : 3.3,
-      isAllIn
-    );
     this.wakeAndRender();
   }
 
@@ -617,13 +672,15 @@ export class PokerTable3D {
     }
     this.physics.reset();
     this.lastRackStack = -1;
+    this.lastStagingDenoms = [];
+    this.callbacks.onPhysicsAudio?.(null, 0, 0);
     if (potAmount > 0) {
       const denoms = decomposeToChipDenoms(potAmount, 16);
       denoms.forEach((d, i) => {
         const col = Math.floor(i / 8);
         const row = i % 8;
         this.physics.spawnChip(
-          (col - (denoms.length > 8 ? 0.5 : 0)) * 0.42,
+          (col - (denoms.length > 8 ? 0.5 : 0)) * 0.44,
           0.022 + row * 0.044,
           0.18 + (col % 2) * 0.14,
           d,
@@ -651,6 +708,7 @@ export class PokerTable3D {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.callbacks.onPhysicsAudio?.(null, 0, 0);
   }
 
   private flushPerfSample(): void {
@@ -689,10 +747,16 @@ export class PokerTable3D {
       const active = this.physics.step(rawDtMs / 1000);
       wasmMs = Math.max(0, performance.now() - t0);
       if (active) stillAnimating = true;
-      const energy = this.physics.consumeImpactEnergy();
-      if (energy >= 1.25) {
-        this.callbacks.onChipImpact?.(energy);
-      }
+
+      const evCount = this.physics.getAudioEventCount();
+      const slideEnergy = this.physics.getFeltSlideEnergy();
+      this.callbacks.onPhysicsAudio?.(
+        this.physics.getAudioEventsBuffer(),
+        evCount,
+        slideEnergy
+      );
+      this.physics.clearAudioEvents();
+
       this.syncInstancesFromWasm();
     }
 
@@ -744,6 +808,7 @@ export class PokerTable3D {
       }
       this.rafId = requestAnimationFrame(this.tick);
     } else {
+      this.callbacks.onPhysicsAudio?.(null, 0, 0);
       this.flushPerfSample();
       this.rafId = null;
     }

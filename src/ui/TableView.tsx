@@ -219,7 +219,8 @@ export function TableView({
   useEffect(() => {
     if (!canvasHostRef.current) return;
     const t3d = new PokerTable3D(canvasHostRef.current, {
-      onChipImpact: (energy) => sound.playPhysicsImpact(energy),
+      onPhysicsAudio: (events, count, slideEnergy) =>
+        sound.processPhysicsAudio(events, count, slideEnergy),
       onPerfSample: (sample) => onRenderPerfSample?.(sample),
       onWebGLContextLost: () => onWebGLContextLost?.(),
       onWebGLContextRestored: () => onWebGLContextRestored?.(),
@@ -325,7 +326,6 @@ export function TableView({
         latest.action === 'blind'
       ) {
         table3dRef.current?.tossOpponentChipsToPot(latest.amount, pos.x3d, pos.z3d, false);
-        sound.playFeltGlide(false);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -387,7 +387,7 @@ export function TableView({
     chargeRafRef.current = requestAnimationFrame(step);
   };
 
-  const closeAllPreviews = () => {
+  const resetPreviewState = (preserveCommitted: boolean) => {
     stopAllInCharge();
     setRaisePanelOpen(false);
     setGestureActive(false);
@@ -397,8 +397,14 @@ export function TableView({
     setCustomInputText('');
     setSnappedLabel(null);
     lastSnapRef.current = null;
-    table3dRef.current?.clearStaging();
+    if (!preserveCommitted) {
+      table3dRef.current?.clearStaging();
+    }
     onHoverStaging(0);
+  };
+
+  const closeAllPreviews = () => {
+    resetPreviewState(false);
   };
 
   const applySelectedAmount = (amt: number, snap: string | null, syncText = true) => {
@@ -407,8 +413,6 @@ export function TableView({
 
     if (snap && snap !== lastSnapRef.current) {
       sound.playSnapTick();
-    } else if (!snap && clamped !== selectedAddAmount) {
-      sound.playChipClick(0.45, Math.round(amountToPos(clamped) * 10));
     }
     lastSnapRef.current = snap;
     setSnappedLabel(snap);
@@ -463,9 +467,8 @@ export function TableView({
     const isAllIn = callAmount >= localPlayer.stack;
     table3dRef.current?.commitGlideToPot(callAmount, isAllIn);
     if (isAllIn) sound.playAllInImpact();
-    else sound.playFeltGlide(false);
     setShowGestureHint(false);
-    closeAllPreviews();
+    resetPreviewState(true);
     onAction(localPlayer.id, isAllIn ? 'allin' : 'call');
   };
 
@@ -485,7 +488,7 @@ export function TableView({
     if (isAllIn) {
       table3dRef.current?.commitGlideToPot(localPlayer.stack, true);
       sound.playAllInImpact();
-      closeAllPreviews();
+      resetPreviewState(true);
       onAction(localPlayer.id, 'allin');
       return;
     }
@@ -498,8 +501,7 @@ export function TableView({
       return;
     }
     table3dRef.current?.commitGlideToPot(addAmt, false);
-    sound.playFeltGlide(false);
-    closeAllPreviews();
+    resetPreviewState(true);
     onAction(
       localPlayer.id,
       state.currentBet === 0 ? 'bet' : 'raise',
@@ -540,7 +542,6 @@ export function TableView({
     if (!isMyTurn) {
       if (localPlayer.stack > 0) {
         table3dRef.current?.shuffleMyRack();
-        sound.playChipShuffle();
       }
       return;
     }
