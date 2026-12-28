@@ -13,6 +13,7 @@ export interface WasmPhysicsExports {
   clear_audio_events: () => void;
   get_felt_slide_energy: () => number;
   set_params: (gravity: number, friction: number, bounce: number) => void;
+  set_pot_basin: (cx: number, cz: number, rx: number, rz: number, enabled: number) => void;
   reset_chips: () => void;
   spawn_chip: (x: number, y: number, z: number, denomIdx: number, groupTag: number) => number;
   spawn_staging_chip: (
@@ -128,6 +129,10 @@ export class ChipPhysicsBridge {
 
   public setParams(gravity: number, friction: number, bounce: number): void {
     this.exports?.set_params(gravity, friction, bounce);
+  }
+
+  public setPotBasin(cx: number, cz: number, rx: number, rz: number, enabled: boolean): void {
+    this.exports?.set_pot_basin(cx, cz, rx, rz, enabled ? 1 : 0);
   }
 
   public reset(): void {

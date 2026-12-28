@@ -50,8 +50,16 @@ static float staging_off_x[MAX_CHIPS];
 static float staging_off_y[MAX_CHIPS];
 static float staging_off_z[MAX_CHIPS];
 static float staging_target_x = 0.0f;
-static float staging_target_z = 1.28f;
+static float staging_target_z = 1.10f;
 static uint32_t staging_active = 0;
+
+// Soft pot-basin corral (keeps GROUP_POT clustered behind the center bet line z=+0.52
+// and cleanly visible inside a 390px portrait viewport while staying 100% physical!)
+static float pot_basin_cx = 0.0f;
+static float pot_basin_cz = -0.18f;
+static float pot_basin_rx = 0.78f;
+static float pot_basin_rz = 0.44f;
+static uint32_t pot_basin_enabled = 1;
 
 // Physics-native audio output buffers (single source of truth for SoundEngine)
 static float audio_events[MAX_AUDIO_EVENTS * AUDIO_STRIDE];
@@ -177,10 +185,20 @@ void set_params(float gravity, float friction, float bounce) {
     p_bounce = bounce;
 }
 
+__attribute__((export_name("set_pot_basin")))
+void set_pot_basin(float cx, float cz, float rx, float rz, uint32_t enabled) {
+    pot_basin_cx = cx;
+    pot_basin_cz = cz;
+    pot_basin_rx = rx > 0.25f ? rx : 0.25f;
+    pot_basin_rz = rz > 0.25f ? rz : 0.25f;
+    pot_basin_enabled = enabled;
+}
+
 __attribute__((export_name("reset_chips")))
 void reset_chips(void) {
     chip_count = 0;
     staging_active = 0;
+    pot_basin_enabled = 1;
     audio_event_count = 0;
     felt_slide_energy = 0.0f;
     last_impact_energy = 0.0f;
@@ -300,15 +318,15 @@ void glide_group_to(float from_tag, float to_tag, float tx, float tz, float powe
             float dx = tx - chip_state[i + 0];
             float dz = tz - chip_state[i + 2];
             float height_factor = clampf(chip_state[i + 1] * 2.4f, 0.0f, 1.0f);
-            float spread_x = (fast_rand() - 0.5f) * (avalanche ? 1.85f : 0.32f);
-            float spread_z = (fast_rand() - 0.5f) * (avalanche ? 1.45f : 0.28f);
+            float spread_x = (fast_rand() - 0.5f) * (avalanche ? 0.68f : 0.20f);
+            float spread_z = (fast_rand() - 0.5f) * (avalanche ? 0.46f : 0.18f);
 
-            float top_boost = 1.0f + height_factor * (avalanche ? 0.30f : 0.10f);
-            chip_state[i + 3] = (dx + spread_x) * power * top_boost;
+            float top_boost = 1.0f + height_factor * (avalanche ? 0.18f : 0.07f);
+            chip_state[i + 3] = clampf((dx + spread_x) * power * top_boost, -4.6f, 4.6f);
             chip_state[i + 4] = avalanche
-                ? (1.1f + fast_rand() * 2.0f + height_factor * 0.55f)
-                : (0.22f + fast_rand() * 0.32f + height_factor * 0.12f);
-            chip_state[i + 5] = (dz + spread_z) * power * top_boost;
+                ? (0.85f + fast_rand() * 1.25f + height_factor * 0.35f)
+                : (0.18f + fast_rand() * 0.24f + height_factor * 0.09f);
+            chip_state[i + 5] = clampf((dz + spread_z) * power * top_boost, -5.2f, 5.2f);
 
             chip_state[i + 6] = (fast_rand() - 0.5f) * (avalanche ? 0.60f : 0.10f);
             chip_state[i + 8] = (fast_rand() - 0.5f) * (avalanche ? 0.60f : 0.10f);
@@ -498,6 +516,58 @@ uint32_t step_physics(float dt) {
                     felt_slide_energy += slide_spd * 0.35f;
                 }
             }
+
+            // Soft pot-basin physics: keeps committed GROUP_POT chips clustered naturally
+            // behind the middle betting line and inside the portrait screen without artificial teleporting!
+            if (pot_basin_enabled && tag == GROUP_POT_TAG) {
+                float pdx = x - pot_basin_cx;
+                float pdz = z - pot_basin_cz;
+                float ex = pdx / pot_basin_rx;
+                float ez = pdz / pot_basin_rz;
+                float er2 = ex * ex + ez * ez;
+                float spd_xz_sq = vx * vx + vz * vz;
+
+                // Gentle inward basin pull while moving/airborne outside core so chips form a cohesive mound
+                if (er2 > 0.55f && (spd_xz_sq > 0.045f || y > half_h + 0.015f)) {
+                    float excess = clampf(er2 - 0.55f, 0.0f, 3.0f);
+                    vx -= ex * excess * 3.8f * dt;
+                    vz -= ez * excess * 4.4f * dt;
+                    if (y <= floor_y + 0.01f) {
+                        vx *= 0.90f;
+                        vz *= 0.90f;
+                    }
+                }
+
+                // Directional soft corral: lets incoming bets fly in freely, while stopping
+                // committed pot chips from spilling back across the betting line or offscreen!
+                float pot_max_z = pot_basin_cz + pot_basin_rz;          // default +0.26 (behind bet line +0.52)
+                float pot_min_z = pot_basin_cz - pot_basin_rz - 0.14f;  // default -0.76
+                float pot_max_x = pot_basin_rx + 0.14f;                 // default +/-0.92 (inside 390px view)
+
+                if (z > pot_max_z && vz > -0.15f) {
+                    float over = z - pot_max_z;
+                    if (vz > 0.0f) vz *= -0.20f;
+                    vz -= clampf(over * 4.2f, 0.30f, 2.2f) * (dt * 12.0f);
+                    vx *= 0.88f;
+                }
+                if (z < pot_min_z && vz < 0.15f) {
+                    float over = pot_min_z - z;
+                    if (vz < 0.0f) vz *= -0.20f;
+                    vz += clampf(over * 4.2f, 0.30f, 2.2f) * (dt * 12.0f);
+                    vx *= 0.88f;
+                }
+                if (x > pot_max_x && vx > -0.15f) {
+                    float over = x - pot_max_x;
+                    if (vx > 0.0f) vx *= -0.22f;
+                    vx -= clampf(over * 4.2f, 0.30f, 2.2f) * (dt * 12.0f);
+                    vz *= 0.90f;
+                } else if (x < -pot_max_x && vx < 0.15f) {
+                    float over = -pot_max_x - x;
+                    if (vx < 0.0f) vx *= -0.22f;
+                    vx += clampf(over * 4.2f, 0.30f, 2.2f) * (dt * 12.0f);
+                    vz *= 0.90f;
+                }
+            }
         }
 
         // Elliptical inner table rail cushion bounce
@@ -565,8 +635,12 @@ uint32_t step_physics(float dt) {
                     uint32_t a_is_pusher = (staging_active && tag_a == GROUP_STAGING_TAG) ? 1u : 0u;
                     uint32_t b_is_pusher = (staging_active && tag_b == GROUP_STAGING_TAG) ? 1u : 0u;
 
+                    // Natural piling: slightly wider stacking capture for airborne chips landing into the pot
+                    float stack_cap_sq = p_chip_radius * p_chip_radius *
+                        ((tag_a == GROUP_POT_TAG && tag_b == GROUP_POT_TAG) ? 1.12f : 0.92f);
+
                     if (!a_is_pusher && !b_is_pusher &&
-                        dist_sq < (p_chip_radius * p_chip_radius * 0.92f) && abs_dy < p_chip_height) {
+                        dist_sq < stack_cap_sq && abs_dy < p_chip_height) {
                         // Vertical stacking between free chips
                         uint32_t upper = (chip_state[ib + 1] >= chip_state[ia + 1]) ? b : a;
                         uint32_t lower = (upper == b) ? a : b;
@@ -584,8 +658,8 @@ uint32_t step_physics(float dt) {
                         }
                         if (chip_state[iu + 4] < 0.0f) chip_state[iu + 4] = 0.0f;
 
-                        chip_state[iu + 3] *= 0.76f;
-                        chip_state[iu + 5] *= 0.76f;
+                        chip_state[iu + 3] *= 0.72f;
+                        chip_state[iu + 5] *= 0.72f;
                         chip_state[iu + 6] *= 0.68f;
                         chip_state[iu + 8] *= 0.68f;
                         chip_state[iu + 9] *= 0.62f;
@@ -631,9 +705,13 @@ uint32_t step_physics(float dt) {
                             float rvz = chip_state[ib + 5] - chip_state[ia + 5];
                             float vn = rvx * nx_c + rvz * nz_c;
                             if (vn < 0.0f) {
-                                float j = -(1.0f + p_bounce) * vn;
-                                float imp_a = a_is_pusher ? 0.05f : (b_is_pusher ? 0.92f : 0.46f);
-                                float imp_b = b_is_pusher ? 0.05f : (a_is_pusher ? 0.92f : 0.46f);
+                                // Damped pot-pot restitution so pot chips huddle into a cohesive mound
+                                uint32_t both_pot = (tag_a == GROUP_POT_TAG && tag_b == GROUP_POT_TAG) ? 1u : 0u;
+                                float rest = both_pot ? 0.08f : p_bounce;
+                                float j = -(1.0f + rest) * vn;
+                                float free_imp = both_pot ? 0.36f : 0.46f;
+                                float imp_a = a_is_pusher ? 0.05f : (b_is_pusher ? 0.92f : free_imp);
+                                float imp_b = b_is_pusher ? 0.05f : (a_is_pusher ? 0.92f : free_imp);
 
                                 chip_state[ia + 3] -= nx_c * j * imp_a;
                                 chip_state[ia + 5] -= nz_c * j * imp_a;
@@ -641,8 +719,8 @@ uint32_t step_physics(float dt) {
                                 chip_state[ib + 5] += nz_c * j * imp_b;
 
                                 float vt = -rvx * nz_c + rvz * nx_c;
-                                if (!a_is_pusher) chip_state[ia + 10] += vt * 0.75f;
-                                if (!b_is_pusher) chip_state[ib + 10] -= vt * 0.75f;
+                                if (!a_is_pusher) chip_state[ia + 10] += vt * 0.65f;
+                                if (!b_is_pusher) chip_state[ib + 10] -= vt * 0.65f;
 
                                 float impact = -vn;
                                 if (impact > 0.65f) {
@@ -681,6 +759,18 @@ uint32_t step_physics(float dt) {
                 active = 1;
             }
             continue;
+        }
+
+        // Prevent a pot chip from sleeping while still stranded outside the betting-line corral
+        if (pot_basin_enabled && chip_state[i + 13] == GROUP_POT_TAG) {
+            float max_z_allow = pot_basin_cz + pot_basin_rz + 0.08f;
+            float max_x_allow = pot_basin_rx + 0.22f;
+            if (chip_state[i + 2] > max_z_allow ||
+                chip_state[i + 0] > max_x_allow ||
+                chip_state[i + 0] < -max_x_allow) {
+                active = 1;
+                continue;
+            }
         }
 
         float speed_sq =

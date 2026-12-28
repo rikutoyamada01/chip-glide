@@ -28,6 +28,12 @@ export const GROUP_POT = 0;
 export const GROUP_STAGING = 1;
 export const GROUP_RACK = 2;
 
+// Pot cluster center strictly behind the printed center betting line (z = +0.52)
+const POT_CENTER_X = 0.0;
+const POT_CENTER_Z = -0.18;
+const POT_BASIN_RX = 0.78;
+const POT_BASIN_RZ = 0.44;
+
 export interface RenderPerfSample {
   avgFps: number;
   avgWasmStepMs: number;
@@ -502,7 +508,9 @@ export class PokerTable3D {
     }
 
     const clampedProgress = Math.min(1, Math.max(0, progress01));
-    const targetZ = 1.24 - clampedProgress * 0.98;
+    // Smoothly glides from player side (+1.06) across the middle betting line (+0.52)
+    // right into the pot zone (-0.06), pushing pot chips physically deeper into the center pile
+    const targetZ = 1.06 - clampedProgress * 1.12;
     this.physics.setStagingTarget(0, targetZ, true);
 
     const denoms = decomposeToChipDenoms(amount, 18);
@@ -554,7 +562,7 @@ export class PokerTable3D {
   }
 
   public clearStaging(): void {
-    this.physics.setStagingTarget(0, 1.28, false);
+    this.physics.setStagingTarget(0, 1.1, false);
     this.physics.clearGroup(GROUP_STAGING);
     this.lastStagingDenoms = [];
     this.syncInstancesFromWasm();
@@ -575,20 +583,21 @@ export class PokerTable3D {
   public commitGlideToPot(amount: number, isAllIn = false): void {
     if (!this.physics.isReady()) return;
     this.baseCamPos.set(0, 4.92, 4.22);
-    this.physics.setStagingTarget(0, 1.28, false);
+    this.physics.setStagingTarget(0, 1.1, false);
+    this.physics.setPotBasin(POT_CENTER_X, POT_CENTER_Z, POT_BASIN_RX, POT_BASIN_RZ, true);
 
     if (isAllIn) {
       this.hitstopRemainingMs = 110;
       this.shakeIntensity = 0.11;
-      this.triggerRipple('#c83e37', 0, 0.16);
-      this.physics.glideGroupTo(GROUP_RACK, GROUP_POT, 0, 0.16, 4.4, true);
-      this.physics.glideGroupTo(GROUP_STAGING, GROUP_POT, 0, 0.16, 4.4, true);
+      this.triggerRipple('#c83e37', POT_CENTER_X, POT_CENTER_Z);
+      this.physics.glideGroupTo(GROUP_RACK, GROUP_POT, POT_CENTER_X, POT_CENTER_Z, 3.2, true);
+      this.physics.glideGroupTo(GROUP_STAGING, GROUP_POT, POT_CENTER_X, POT_CENTER_Z, 3.2, true);
       this.lastRackStack = 0;
       this.lastStagingDenoms = [];
     } else {
       // If the player was already pushing live physical staging chips, release them seamlessly!
       if (this.lastStagingDenoms.length > 0) {
-        this.physics.glideGroupTo(GROUP_STAGING, GROUP_POT, 0, 0.16, 2.4, false);
+        this.physics.glideGroupTo(GROUP_STAGING, GROUP_POT, POT_CENTER_X, POT_CENTER_Z, 2.5, false);
         this.lastStagingDenoms = [];
       } else {
         this.physics.clearGroup(GROUP_STAGING);
@@ -600,15 +609,15 @@ export class PokerTable3D {
           this.physics.spawnChip(
             twoCols ? (col - 0.5) * 0.44 : 0,
             0.022 + row * 0.044,
-            1.18,
+            1.1,
             d,
             GROUP_STAGING
           );
         });
-        this.physics.glideGroupTo(GROUP_STAGING, GROUP_POT, 0, 0.16, 3.2, false);
+        this.physics.glideGroupTo(GROUP_STAGING, GROUP_POT, POT_CENTER_X, POT_CENTER_Z, 2.9, false);
       }
       this.shakeIntensity = 0.018;
-      this.triggerRipple('#d9ae43', 0, 0.22);
+      this.triggerRipple('#d9ae43', POT_CENTER_X, POT_CENTER_Z);
     }
     this.wakeAndRender();
   }
@@ -620,17 +629,18 @@ export class PokerTable3D {
     isAllIn = false
   ): void {
     if (!this.physics.isReady()) return;
+    this.physics.setPotBasin(POT_CENTER_X, POT_CENTER_Z, POT_BASIN_RX, POT_BASIN_RZ, true);
     const denoms = decomposeToChipDenoms(amount, isAllIn ? 18 : 8);
     denoms.forEach((d, idx) => {
-      const dx = -fromX + (Math.random() - 0.5) * 0.45;
-      const dz = 0.16 - fromZ + (Math.random() - 0.5) * 0.32;
+      const dx = POT_CENTER_X - fromX + (Math.random() - 0.5) * 0.28;
+      const dz = POT_CENTER_Z - fromZ + (Math.random() - 0.5) * 0.24;
       this.physics.launchChip(
         fromX,
         0.18 + idx * 0.03,
         fromZ,
-        dx * (isAllIn ? 2.4 : 1.7),
-        isAllIn ? 1.8 : 0.9,
-        dz * (isAllIn ? 2.4 : 1.7),
+        dx * (isAllIn ? 1.85 : 1.5),
+        isAllIn ? 1.35 : 0.78,
+        dz * (isAllIn ? 1.85 : 1.5),
         d,
         GROUP_POT
       );
@@ -638,7 +648,7 @@ export class PokerTable3D {
     if (isAllIn) {
       this.hitstopRemainingMs = 85;
       this.shakeIntensity = 0.09;
-      this.triggerRipple('#c83e37', 0, 0.16);
+      this.triggerRipple('#c83e37', POT_CENTER_X, POT_CENTER_Z);
     }
     this.wakeAndRender();
   }
@@ -654,12 +664,15 @@ export class PokerTable3D {
       window.clearTimeout(this.sweepTimerId);
       this.sweepTimerId = null;
     }
+    // Disable pot corral while sweeping the won pot all the way to the winner's seat
+    this.physics.setPotBasin(POT_CENTER_X, POT_CENTER_Z, POT_BASIN_RX, POT_BASIN_RZ, false);
     this.physics.glideGroupTo(GROUP_POT, GROUP_POT, targetX, targetZ, 3.6, false);
     this.triggerRipple('#34c77b', targetX, targetZ);
     this.wakeAndRender();
     this.sweepTimerId = window.setTimeout(() => {
       this.sweepTimerId = null;
       this.physics.clearGroup(GROUP_POT);
+      this.physics.setPotBasin(POT_CENTER_X, POT_CENTER_Z, POT_BASIN_RX, POT_BASIN_RZ, true);
       this.syncInstancesFromWasm();
       this.renderSingleFrame();
     }, 650);
@@ -671,6 +684,7 @@ export class PokerTable3D {
       this.sweepTimerId = null;
     }
     this.physics.reset();
+    this.physics.setPotBasin(POT_CENTER_X, POT_CENTER_Z, POT_BASIN_RX, POT_BASIN_RZ, true);
     this.lastRackStack = -1;
     this.lastStagingDenoms = [];
     this.callbacks.onPhysicsAudio?.(null, 0, 0);
@@ -680,9 +694,9 @@ export class PokerTable3D {
         const col = Math.floor(i / 8);
         const row = i % 8;
         this.physics.spawnChip(
-          (col - (denoms.length > 8 ? 0.5 : 0)) * 0.44,
+          POT_CENTER_X + (col - (denoms.length > 8 ? 0.5 : 0)) * 0.44,
           0.022 + row * 0.044,
-          0.18 + (col % 2) * 0.14,
+          POT_CENTER_Z - 0.06 + (col % 2) * 0.12,
           d,
           GROUP_POT
         );

@@ -156,8 +156,9 @@ describe('Unified C/WASM Physics & Acoustics Simulator', () => {
     }
     expect(sawChipChip).toBe(true);
 
-    // C) Launch a chip fast toward the elliptical table rail -> must emit AUDIO_EVT_CHIP_RAIL
+    // C) Launch a chip fast toward the elliptical table rail (e.g. during pot sweep) -> AUDIO_EVT_CHIP_RAIL
     wasm.reset_chips();
+    wasm.set_pot_basin(0.0, -0.18, 0.78, 0.44, 0);
     wasm.launch_chip(1.85, 0.022, 0.0, 4.5, 0.0, 0.0, 3, 0);
     let sawRail = false;
     for (let f = 0; f < 30; f++) {
@@ -165,6 +166,77 @@ describe('Unified C/WASM Physics & Acoustics Simulator', () => {
       if (readAudioKinds(wasm).includes(AUDIO_EVT_CHIP_RAIL)) sawRail = true;
     }
     expect(sawRail).toBe(true);
+  });
+
+  it('clusters a 48-chip 4-way all-in pot cohesively behind the center bet line and within portrait width', async () => {
+    const wasm = await loadCompiledWasm();
+    wasm.reset_chips();
+    wasm.set_params(-16.8, 0.86, 0.17);
+    wasm.set_pot_basin(0.0, -0.18, 0.78, 0.44, 1);
+    const stride = wasm.get_stride();
+
+    // 1. Local player all-in (18 chips gliding from player rack toward pot center z = -0.18)
+    for (let i = 0; i < 18; i++) {
+      const col = Math.floor(i / 6);
+      const row = i % 6;
+      wasm.spawn_chip((col - 1) * 0.44, 0.022 + row * 0.044, 1.95, i % 6, 2);
+    }
+    wasm.glide_group_to(2, 0, 0.0, -0.18, 3.2, 1);
+
+    // 2. Three opponents tossing 10 chips each from left, top, and right seats
+    const oppSeats = [
+      { x: -1.4, z: -0.35 },
+      { x: 0.0, z: -1.45 },
+      { x: 1.4, z: -0.35 },
+    ];
+    for (const seat of oppSeats) {
+      for (let i = 0; i < 10; i++) {
+        const dx = 0.0 - seat.x;
+        const dz = -0.18 - seat.z;
+        wasm.launch_chip(seat.x, 0.18 + i * 0.03, seat.z, dx * 1.85, 1.35, dz * 1.85, i % 5, 0);
+      }
+    }
+
+    // Must settle cleanly to sleep (no infinite oscillation under heavy 48-chip crowding!)
+    let settledFrame = -1;
+    for (let frame = 0; frame < 420; frame++) {
+      const active = wasm.step_physics(1 / 60);
+      if (active === 0) {
+        settledFrame = frame;
+        break;
+      }
+    }
+    expect(settledFrame).toBeGreaterThan(0);
+    expect(settledFrame).toBeLessThan(420);
+
+    const count = wasm.get_chip_count();
+    expect(count).toBe(48);
+    const view = new Float32Array(wasm.memory.buffer, wasm.get_state_ptr(), count * stride);
+
+    let maxAbsX = 0;
+    let maxZ = -Infinity;
+    let sumZ = 0;
+    for (let i = 0; i < count; i++) {
+      const x = view[i * stride + 0];
+      const z = view[i * stride + 2];
+      maxAbsX = Math.max(maxAbsX, Math.abs(x));
+      maxZ = Math.max(maxZ, z);
+      sumZ += z;
+    }
+    const meanZ = sumZ / count;
+
+    // All 48 chips must stay inside the portrait viewport (|x| <= 1.05) and behind the center bet line (z = +0.52)
+    expect(maxAbsX).toBeLessThanOrEqual(1.05);
+    expect(maxZ).toBeLessThanOrEqual(0.36);
+    expect(meanZ).toBeGreaterThan(-0.55);
+    expect(meanZ).toBeLessThan(0.15);
+
+    // Zero phantom audio once settled
+    for (let f = 0; f < 20; f++) {
+      expect(wasm.step_physics(1 / 60)).toBe(0);
+      expect(wasm.get_audio_event_count()).toBe(0);
+      expect(wasm.get_felt_slide_energy()).toBe(0);
+    }
   });
 
   it('settles completely to sleep (active=0, events=0, slide=0) after rack shuffle', async () => {
