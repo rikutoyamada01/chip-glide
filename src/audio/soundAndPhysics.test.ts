@@ -172,7 +172,7 @@ describe('Unified C/WASM Physics & Acoustics Simulator', () => {
     const wasm = await loadCompiledWasm();
     wasm.reset_chips();
     wasm.set_params(-16.8, 0.86, 0.17);
-    wasm.set_pot_basin(0.0, -0.18, 0.78, 0.44, 1);
+    wasm.set_pot_basin(0.0, -0.18, 0.72, 0.44, 1);
     const stride = wasm.get_stride();
 
     // 1. Local player all-in (18 chips gliding from player rack toward pot center z = -0.18)
@@ -197,17 +197,34 @@ describe('Unified C/WASM Physics & Acoustics Simulator', () => {
       }
     }
 
-    // Must settle cleanly to sleep (no infinite oscillation under heavy 48-chip crowding!)
+    // Must erupt explosively in 3D mid-air AND settle cleanly to sleep (no infinite oscillation!)
     let settledFrame = -1;
-    for (let frame = 0; frame < 420; frame++) {
+    let peakY = 0;
+    let peakMidAirTilt = 0;
+    for (let frame = 0; frame < 480; frame++) {
       const active = wasm.step_physics(1 / 60);
+      if (frame < 50) {
+        const curCount = wasm.get_chip_count();
+        const v = new Float32Array(wasm.memory.buffer, wasm.get_state_ptr(), curCount * stride);
+        for (let i = 0; i < curCount; i++) {
+          peakY = Math.max(peakY, v[i * stride + 1]);
+          peakMidAirTilt = Math.max(
+            peakMidAirTilt,
+            Math.abs(v[i * stride + 6]),
+            Math.abs(v[i * stride + 8])
+          );
+        }
+      }
       if (active === 0) {
         settledFrame = frame;
         break;
       }
     }
     expect(settledFrame).toBeGreaterThan(0);
-    expect(settledFrame).toBeLessThan(420);
+    expect(settledFrame).toBeLessThan(480);
+    // Explosive ALL-IN height & 3D mid-air tumble/flip verified!
+    expect(peakY).toBeGreaterThan(0.45);
+    expect(peakMidAirTilt).toBeGreaterThan(0.65);
 
     const count = wasm.get_chip_count();
     expect(count).toBe(48);
@@ -216,9 +233,12 @@ describe('Unified C/WASM Physics & Acoustics Simulator', () => {
     let maxAbsX = 0;
     let maxZ = -Infinity;
     let sumZ = 0;
+    let diagonallyLeaningChips = 0;
     for (let i = 0; i < count; i++) {
       const x = view[i * stride + 0];
       const z = view[i * stride + 2];
+      const tiltMag = Math.hypot(view[i * stride + 6], view[i * stride + 8]);
+      if (tiltMag >= 0.12) diagonallyLeaningChips++;
       maxAbsX = Math.max(maxAbsX, Math.abs(x));
       maxZ = Math.max(maxZ, z);
       sumZ += z;
@@ -227,9 +247,11 @@ describe('Unified C/WASM Physics & Acoustics Simulator', () => {
 
     // All 48 chips must stay inside the portrait viewport (|x| <= 1.05) and behind the center bet line (z = +0.52)
     expect(maxAbsX).toBeLessThanOrEqual(1.05);
-    expect(maxZ).toBeLessThanOrEqual(0.36);
+    expect(maxZ).toBeLessThanOrEqual(0.38);
     expect(meanZ).toBeGreaterThan(-0.55);
     expect(meanZ).toBeLessThan(0.15);
+    // Settled casino pile must contain visibly leaning diagonal chips resting on rims!
+    expect(diagonallyLeaningChips).toBeGreaterThanOrEqual(3);
 
     // Zero phantom audio once settled
     for (let f = 0; f < 20; f++) {
@@ -237,6 +259,42 @@ describe('Unified C/WASM Physics & Acoustics Simulator', () => {
       expect(wasm.get_audio_event_count()).toBe(0);
       expect(wasm.get_felt_slide_energy()).toBe(0);
     }
+  });
+
+  it('allows overhanging pot chips to settle and sleep diagonally on lower chip rims without clipping felt', async () => {
+    const wasm = await loadCompiledWasm();
+    wasm.reset_chips();
+    wasm.set_params(-16.8, 0.86, 0.17);
+    const stride = wasm.get_stride();
+
+    // Build a 3-chip resting pot stack at (0, y, -0.2)
+    for (let layer = 0; layer < 3; layer++) {
+      wasm.spawn_chip(0.0, 0.022 + layer * 0.044, -0.2, 1, 0);
+    }
+    // Drop a pot chip overhanging the +X rim of that 3-chip stack
+    const leaningIdx = wasm.launch_chip(0.21, 0.24, -0.2, 0.0, -0.4, 0.0, 3, 0);
+
+    let settled = false;
+    for (let frame = 0; frame < 180; frame++) {
+      if (wasm.step_physics(1 / 60) === 0) {
+        settled = true;
+        break;
+      }
+    }
+    expect(settled).toBe(true);
+
+    const view = new Float32Array(
+      wasm.memory.buffer,
+      wasm.get_state_ptr(),
+      wasm.get_chip_count() * stride
+    );
+    const y = view[leaningIdx * stride + 1];
+    const rz = view[leaningIdx * stride + 8];
+
+    // +X overhang must dip the +X rim down (negative rz in Euler XZY) by a clear visible angle
+    expect(rz).toBeLessThan(-0.14);
+    // Tilted edge must never poke beneath the felt surface (y >= half_h + |rz| * R * 0.85)
+    expect(y).toBeGreaterThanOrEqual(0.022 + Math.abs(rz) * 0.205 * 0.85);
   });
 
   it('settles completely to sleep (active=0, events=0, slide=0) after rack shuffle', async () => {

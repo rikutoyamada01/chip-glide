@@ -31,7 +31,7 @@ export const GROUP_RACK = 2;
 // Pot cluster center strictly behind the printed center betting line (z = +0.52)
 const POT_CENTER_X = 0.0;
 const POT_CENTER_Z = -0.18;
-const POT_BASIN_RX = 0.78;
+const POT_BASIN_RX = 0.72;
 const POT_BASIN_RZ = 0.44;
 
 export interface RenderPerfSample {
@@ -590,8 +590,8 @@ export class PokerTable3D {
       this.hitstopRemainingMs = 110;
       this.shakeIntensity = 0.11;
       this.triggerRipple('#c83e37', POT_CENTER_X, POT_CENTER_Z);
-      this.physics.glideGroupTo(GROUP_RACK, GROUP_POT, POT_CENTER_X, POT_CENTER_Z, 3.2, true);
-      this.physics.glideGroupTo(GROUP_STAGING, GROUP_POT, POT_CENTER_X, POT_CENTER_Z, 3.2, true);
+      this.physics.glideGroupTo(GROUP_RACK, GROUP_POT, POT_CENTER_X, POT_CENTER_Z, 3.6, true);
+      this.physics.glideGroupTo(GROUP_STAGING, GROUP_POT, POT_CENTER_X, POT_CENTER_Z, 3.6, true);
       this.lastRackStack = 0;
       this.lastStagingDenoms = [];
     } else {
@@ -632,15 +632,15 @@ export class PokerTable3D {
     this.physics.setPotBasin(POT_CENTER_X, POT_CENTER_Z, POT_BASIN_RX, POT_BASIN_RZ, true);
     const denoms = decomposeToChipDenoms(amount, isAllIn ? 18 : 8);
     denoms.forEach((d, idx) => {
-      const dx = POT_CENTER_X - fromX + (Math.random() - 0.5) * 0.28;
-      const dz = POT_CENTER_Z - fromZ + (Math.random() - 0.5) * 0.24;
+      const dx = POT_CENTER_X - fromX + (Math.random() - 0.5) * (isAllIn ? 0.42 : 0.28);
+      const dz = POT_CENTER_Z - fromZ + (Math.random() - 0.5) * (isAllIn ? 0.34 : 0.24);
       this.physics.launchChip(
         fromX,
         0.18 + idx * 0.03,
         fromZ,
-        dx * (isAllIn ? 1.85 : 1.5),
-        isAllIn ? 1.35 : 0.78,
-        dz * (isAllIn ? 1.85 : 1.5),
+        dx * (isAllIn ? 2.0 : 1.55),
+        isAllIn ? 1.85 + (idx % 4) * 0.28 : 0.92,
+        dz * (isAllIn ? 2.0 : 1.55),
         d,
         GROUP_POT
       );
@@ -846,8 +846,8 @@ export class PokerTable3D {
       if (slot >= MAX_INSTANCES) continue;
 
       this.dummy.position.set(buf[base], buf[base + 1], buf[base + 2]);
-      // True 3D pitch, yaw spin, and roll wobble from WASM STRIDE=14!
-      this.dummy.rotation.set(buf[base + 6], buf[base + 7], buf[base + 8]);
+      // Euler 'XZY': apply yaw spin (ry) on flat disc first, then world-space rim-leaning tilt (rx, rz)!
+      this.dummy.rotation.set(buf[base + 6], buf[base + 7], buf[base + 8], 'XZY');
       this.dummy.updateMatrix();
 
       this.denomPools[denomIdx].mesh.setMatrixAt(slot, this.dummy.matrix);
