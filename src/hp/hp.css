@@ -80,39 +80,24 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Clean hardware bezel using strictly tokenized variables (4px scale, no drawn OS chrome) */
+/* Clean hardware bezel using strictly tokenized flat surfaces (no gradients) */
 .hp-device-chassis {
-  background-image: linear-gradient(
-    to bottom,
-    var(--lp-device-frame-top),
-    var(--lp-device-frame-mid) 48%,
-    var(--lp-device-frame-bot)
-  );
+  background-color: var(--lp-device-frame-mid);
   box-shadow:
-    0 28px 56px -22px var(--lp-shadow-ambient),
-    0 10px 22px -10px var(--lp-shadow-contact),
+    0 20px 40px -22px var(--lp-shadow-ambient),
+    0 8px 18px -10px var(--lp-shadow-contact),
     0 0 0 1px var(--lp-device-ring);
 }
 
 .hp-device-chassis-quiet {
-  background-image: linear-gradient(
-    to bottom,
-    var(--lp-device-frame-top),
-    var(--lp-device-frame-mid) 48%,
-    var(--lp-device-frame-bot)
-  );
+  background-color: var(--lp-device-frame-mid);
   box-shadow:
-    0 18px 38px -18px var(--lp-shadow-ambient),
+    0 14px 28px -18px var(--lp-shadow-ambient),
     0 0 0 1px var(--lp-device-ring);
 }
 
 .hp-device-spec {
-  background-image: linear-gradient(
-    to right,
-    transparent,
-    var(--lp-device-spec),
-    transparent
-  );
+  background-color: var(--lp-device-spec);
 }
 
 .hp-btn-primary {

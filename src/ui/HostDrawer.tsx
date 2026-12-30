@@ -10,9 +10,11 @@ import type {
   TransitionResult,
 } from '../core/types';
 import type { SessionMetrics } from '../observability';
+import { buildInviteUrl } from '../net/sdpCodec';
 import { broadcastRoomCodeSonic, type SonicBand } from '../net/sonicPairing';
 import { CHIP_SKINS, DEFAULT_CHIP_SKIN_ID } from '../render/chipSkins';
 import { TABLE_SKINS, resolveTableSkinId } from '../render/tableSkins';
+import { QrCodeSvg } from './QrCodeSvg';
 
 export type DrawerSectionFocus = 'top' | 'blinds';
 
@@ -34,6 +36,7 @@ interface HostDrawerProps {
   onToggleSoundMuted?: (muted: boolean) => void;
   onPreviewChipSkinSound?: (skinId: ChipSkinId) => void;
   onSonicPairingResult?: (band: SonicBand, success: boolean) => void;
+  onOpenOfflineQr?: () => void;
   onBuildDiagnosticJson?: () => string;
   onLeaveRoom: () => void;
 }
@@ -83,6 +86,7 @@ export function HostDrawer({
   onToggleSoundMuted,
   onPreviewChipSkinSound,
   onSonicPairingResult,
+  onOpenOfflineQr,
   onBuildDiagnosticJson,
   onLeaveRoom,
 }: HostDrawerProps) {
@@ -99,6 +103,7 @@ export function HostDrawer({
   );
   const [sonicBand, setSonicBand] = useState<SonicBand>('chime');
   const [sonicMsg, setSonicMsg] = useState('');
+  const [copiedInviteLink, setCopiedInviteLink] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmEndGame, setConfirmEndGame] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -608,8 +613,11 @@ export function HostDrawer({
                         id: `p-${Date.now()}-${state.players.length}`,
                         name: trimmed,
                         stack: stackVal,
+                        isConnected: sessionMode !== 'host',
                       },
-                      `${trimmed} を追加しました`
+                      sessionMode === 'host'
+                        ? `${trimmed} を代打ち席として追加しました`
+                        : `${trimmed} を追加しました`
                     );
                     if (ok) setNewPlayerName('');
                   }}
@@ -630,7 +638,12 @@ export function HostDrawer({
                   return (
                     <li key={p.id}>
                       <div className="player-manage-info">
-                        <strong>{p.name}</strong>
+                        <strong>
+                          {p.name}
+                          {sessionMode === 'host' && !p.isHost && !p.isConnected && (
+                            <span className="player-proxy-tag">代打ち</span>
+                          )}
+                        </strong>
                         <span className="muted tabular">
                           {p.stack.toLocaleString()} ({formatStatusJa(p.status)})
                         </span>
@@ -823,8 +836,50 @@ export function HostDrawer({
 
           {/* 5. Invite Friends */}
           {isHostAuthority && (
-            <section className="drawer-section">
+            <section className="drawer-section" data-testid="drawer-invite-section">
               <h3>友達を招待</h3>
+              {state.roomCode !== 'DEMO' && (
+                <div className="drawer-invite-qr-card">
+                  <QrCodeSvg
+                    value={buildInviteUrl(state.roomCode)}
+                    size={120}
+                    label={`ルーム ${state.roomCode} への招待QRコード`}
+                    testId="drawer-invite-qr"
+                  />
+                  <div className="drawer-invite-meta">
+                    <span className="muted">4桁ルームコード</span>
+                    <strong className="drawer-invite-code tabular">{state.roomCode}</strong>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      data-testid="btn-drawer-copy-invite"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(buildInviteUrl(state.roomCode));
+                          setCopiedInviteLink(true);
+                          window.setTimeout(() => setCopiedInviteLink(false), 2000);
+                        } catch {
+                          setFeedback({ kind: 'err', text: '招待リンクをコピーできませんでした' });
+                        }
+                      }}
+                    >
+                      {copiedInviteLink ? 'コピーしました' : '招待リンクコピー'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {onOpenOfflineQr && (
+                <button
+                  type="button"
+                  className="btn-secondary drawer-full-btn drawer-offline-qr-btn"
+                  onClick={onOpenOfflineQr}
+                  data-testid="btn-drawer-offline-qr"
+                >
+                  ネット不要で直接つなぐ（QR）
+                </button>
+              )}
+
               <div className="drawer-sonic-controls">
                 <div className="drawer-segment" role="group" aria-label="招待音の種類">
                   <button

@@ -7,6 +7,7 @@ import {
   createInitialGameState,
   getValidActions,
   reduceGame,
+  resolveActingControl,
   resolveShowdown,
   startNewHand,
   toggleSitOut,
@@ -547,5 +548,107 @@ describe('Chip Glide Verifiable Poker Core Engine', () => {
       const violations = validateGameInvariants(state);
       expect(violations, `Invariant violation at step ${step} (${cmd.type})`).toEqual([]);
     }
+  });
+
+  it('enables host auto-proxy ONLY for unconnected/disconnected seats and strictly blocks connected guests', () => {
+    let state = createInitialGameState('HYBR', [
+      { id: 'host-1', name: 'Host', isHost: true, stack: 2000 },
+    ]);
+    // Connected remote guest joins via P2P
+    state = mustReduce(state, {
+      type: 'ADD_PLAYER',
+      id: 'guest-1',
+      name: 'Alice',
+      stack: 1500,
+      isConnected: true,
+    });
+    // Local seat added by host without a smartphone
+    state = mustReduce(state, {
+      type: 'ADD_PLAYER',
+      id: 'local-1',
+      name: 'Kenji',
+      stack: 1000,
+      isConnected: false,
+    });
+
+    expect(state.players.find((p) => p.id === 'guest-1')!.isConnected).toBe(true);
+    expect(state.players.find((p) => p.id === 'local-1')!.isConnected).toBe(false);
+
+    // Start hand (3-way: seat0=host-1 BTN, seat1=guest-1 SB, seat2=local-1 BB -> preflop first to act is host-1)
+    state = mustReduce(state, { type: 'START_HAND' });
+    expect(state.activePlayerId).toBe('host-1');
+
+    // Host's own turn: controllable, NOT proxy
+    const hostOwn = resolveActingControl(state, 'host-1', 'host');
+    expect(hostOwn.actingPlayerId).toBe('host-1');
+    expect(hostOwn.isProxyTurn).toBe(false);
+    // Guest cannot act on host's turn
+    expect(resolveActingControl(state, 'guest-1', 'guest').actingPlayerId).toBeNull();
+
+    // Host calls -> turn moves to connected guest-1
+    state = mustReduce(state, {
+      type: 'PLAYER_ACTION',
+      intent: { playerId: 'host-1', action: 'call' },
+    });
+    expect(state.activePlayerId).toBe('guest-1');
+
+    // STRICT GUARD: host MUST NOT be able to control connected guest-1
+    const hostBlocked = resolveActingControl(state, 'host-1', 'host');
+    expect(hostBlocked.actingPlayerId).toBeNull();
+    expect(hostBlocked.isProxyTurn).toBe(false);
+    // Connected guest-1 controls their own turn
+    const guestOwn = resolveActingControl(state, 'guest-1', 'guest');
+    expect(guestOwn.actingPlayerId).toBe('guest-1');
+    expect(guestOwn.isProxyTurn).toBe(false);
+
+    // Guest-1 disconnects (battery died / network dropped) -> host auto-proxy engages immediately
+    const undoDepthBefore = state.undoStack.length;
+    state = mustReduce(state, {
+      type: 'SET_PLAYER_CONNECTED',
+      playerId: 'guest-1',
+      isConnected: false,
+    });
+    // Connection changes must NOT pollute undoStack
+    expect(state.undoStack.length).toBe(undoDepthBefore);
+    const hostProxyDisconnected = resolveActingControl(state, 'host-1', 'host');
+    expect(hostProxyDisconnected.actingPlayerId).toBe('guest-1');
+    expect(hostProxyDisconnected.isProxyTurn).toBe(true);
+    expect(hostProxyDisconnected.actingPlayer?.name).toBe('Alice');
+
+    // Guest-1 reconnects -> host immediately loses proxy control and guest resumes exclusive control
+    state = mustReduce(state, {
+      type: 'SET_PLAYER_CONNECTED',
+      playerId: 'guest-1',
+      isConnected: true,
+    });
+    expect(resolveActingControl(state, 'host-1', 'host').actingPlayerId).toBeNull();
+    expect(resolveActingControl(state, 'guest-1', 'guest').actingPlayerId).toBe('guest-1');
+
+    // Guest-1 calls -> turn moves to locally added unconnected seat (local-1)
+    state = mustReduce(state, {
+      type: 'PLAYER_ACTION',
+      intent: { playerId: 'guest-1', action: 'call' },
+    });
+    expect(state.activePlayerId).toBe('local-1');
+
+    // Host automatically gets proxy control for local-1
+    const hostProxyLocal = resolveActingControl(state, 'host-1', 'host');
+    expect(hostProxyLocal.actingPlayerId).toBe('local-1');
+    expect(hostProxyLocal.isProxyTurn).toBe(true);
+    // Guest terminal NEVER gets proxy control
+    expect(resolveActingControl(state, 'guest-1', 'guest').actingPlayerId).toBeNull();
+    // Demo mode NEVER gets proxy control
+    expect(resolveActingControl(state, 'host-1', 'demo').actingPlayerId).toBeNull();
+
+    // If guest-1 disconnects again and host runs UNDO, guest-1's live disconnected status is preserved
+    state = mustReduce(state, {
+      type: 'SET_PLAYER_CONNECTED',
+      playerId: 'guest-1',
+      isConnected: false,
+    });
+    state = mustReduce(state, { type: 'UNDO', steps: 1 });
+    expect(state.activePlayerId).toBe('guest-1');
+    expect(state.players.find((p) => p.id === 'guest-1')!.isConnected).toBe(false);
+    expect(resolveActingControl(state, 'host-1', 'host').isProxyTurn).toBe(true);
   });
 });

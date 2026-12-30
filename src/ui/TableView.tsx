@@ -6,22 +6,32 @@ import {
   getMinRaiseTotal,
   getTotalPot,
   getValidActions,
+  resolveActingControl,
 } from '../core/pokerEngine';
 import { computeTableStats, formatActionJa } from '../core/playerStats';
 import { isContestedPot } from '../core/sidePots';
-import type { ActionType, GameState, Player } from '../core/types';
+import type { ActionType, GameState, Player, SessionMode } from '../core/types';
 import { DEFAULT_CHIP_SKIN_ID, getChipSkin } from '../render/chipSkins';
 import { PokerTable3D, type RenderPerfSample } from '../render/PokerTable3D';
 import { resolveTableSkinId } from '../render/tableSkins';
 import type { SoundEngine } from '../audio/soundEngine';
+import type { TransportStatus } from '../net/p2pTransport';
+import { buildInviteUrl } from '../net/sdpCodec';
+import type { ConnectionMode } from '../observability';
+import { HandRankingsSheet } from './HandRankingsSheet';
 import type { DrawerSectionFocus } from './HostDrawer';
+import { QrCodeSvg } from './QrCodeSvg';
 
 interface TableViewProps {
   state: GameState;
+  sessionMode: SessionMode;
   localPlayerId: string;
   isHostAuthority: boolean;
   sound: SoundEngine;
   wakeLockActive: boolean;
+  transportStatus?: TransportStatus;
+  transportMode?: ConnectionMode;
+  connectedPeerCount?: number;
   toastMessage: string | null;
   onAction: (playerId: string, action: ActionType, amount?: number) => void;
   onHoverStaging: (amount: number) => void;
@@ -33,6 +43,7 @@ interface TableViewProps {
   onLeaveRoom: () => void;
   onToggleBB: () => void;
   onOpenDrawer: (focus?: DrawerSectionFocus) => void;
+  onOpenOfflineQr?: () => void;
   onToggleDev: () => void;
   onRenderPerfSample?: (sample: RenderPerfSample) => void;
   onWebGLContextLost?: () => void;
@@ -71,10 +82,14 @@ function getSeatPos(idx: number, total: number): { left: string; top: string; x3
 
 export function TableView({
   state,
+  sessionMode,
   localPlayerId,
   isHostAuthority,
   sound,
   wakeLockActive,
+  transportStatus = 'connected',
+  transportMode = 'demo',
+  connectedPeerCount = 0,
   toastMessage,
   onAction,
   onHoverStaging,
@@ -86,6 +101,7 @@ export function TableView({
   onLeaveRoom,
   onToggleBB,
   onOpenDrawer,
+  onOpenOfflineQr,
   onToggleDev,
   onRenderPerfSample,
   onWebGLContextLost,
@@ -109,11 +125,18 @@ export function TableView({
   const [allInChargePct, setAllInChargePct] = useState(0);
 
   const [boardOpen, setBoardOpen] = useState(false);
+  const [handRankingsOpen, setHandRankingsOpen] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
   const [selectedStatsPlayerId, setSelectedStatsPlayerId] = useState<string | null>(null);
   const [allInBanner, setAllInBanner] = useState<string | null>(null);
   const [selectedWinners, setSelectedWinners] = useState<Record<string, string[]>>({});
   const [showGestureHint, setShowGestureHint] = useState(true);
   const [copiedSettlement, setCopiedSettlement] = useState(false);
+
+  const inviteUrl = useMemo(
+    () => (state.roomCode !== 'DEMO' ? buildInviteUrl(state.roomCode) : ''),
+    [state.roomCode]
+  );
 
   const tableStats = useMemo(() => computeTableStats(state), [state]);
   const settlement = useMemo(() => computeSettlement(state), [state]);
@@ -128,6 +151,7 @@ export function TableView({
   const lastTapTimeRef = useRef(0);
   const lastSnapRef = useRef<string | null>(null);
   const lastEventSeqRef = useRef<number>(state.eventSeq);
+  const lastLocalCommitPlayerRef = useRef<string | null>(null);
   const sliderTrackRef = useRef<HTMLDivElement | null>(null);
 
   const localPlayer = useMemo(
@@ -143,20 +167,31 @@ export function TableView({
     return [...ordered.slice(myIdx + 1), ...ordered.slice(0, myIdx)];
   }, [state.players, localPlayer]);
 
+  const actingControl = useMemo(
+    () => resolveActingControl(state, localPlayer.id, sessionMode),
+    [state, localPlayer.id, sessionMode]
+  );
+  const isProxyTurn = actingControl.isProxyTurn;
+  const actingPlayer = actingControl.actingPlayer ?? localPlayer;
+
   const validActions = useMemo(
-    () => getValidActions(state, localPlayer.id),
-    [state, localPlayer.id]
+    () =>
+      actingControl.actingPlayerId
+        ? getValidActions(state, actingControl.actingPlayerId)
+        : getValidActions(state, localPlayer.id),
+    [state, actingControl.actingPlayerId, localPlayer.id]
   );
 
-  const isMyTurn = validActions.canFold;
-  const callAmount = getCallAmount(state, localPlayer.id);
+  const isMyTurn = actingControl.actingPlayerId !== null && validActions.canFold;
+  const isOwnSeatTurn = isMyTurn && !isProxyTurn;
+  const callAmount = getCallAmount(state, actingPlayer.id);
   const canCheck = validActions.canCheck;
-  const minRaiseTotal = getMinRaiseTotal(state, localPlayer.id);
+  const minRaiseTotal = getMinRaiseTotal(state, actingPlayer.id);
   const minRaiseAdd = Math.min(
-    localPlayer.stack,
-    Math.max(callAmount + 1, minRaiseTotal - localPlayer.bet)
+    actingPlayer.stack,
+    Math.max(callAmount + 1, minRaiseTotal - actingPlayer.bet)
   );
-  const maxAdd = localPlayer.stack;
+  const maxAdd = actingPlayer.stack;
   const totalPot = getTotalPot(state);
   const betStep = Math.max(1, state.settings.bigBlind);
 
@@ -248,10 +283,11 @@ export function TableView({
 
   const previewVisible =
     isMyTurn && (raisePanelOpen || (gestureActive && gestureMode !== 'none'));
+  const displayRackStack = isProxyTurn ? actingPlayer.stack : localPlayer.stack;
   const remainingPreviewStack =
     previewVisible && (gestureMode === 'raise' || gestureMode === 'allin' || raisePanelOpen)
-      ? Math.max(0, localPlayer.stack - selectedAddAmount)
-      : localPlayer.stack;
+      ? Math.max(0, displayRackStack - selectedAddAmount)
+      : displayRackStack;
 
   useEffect(() => {
     table3dRef.current?.syncMyChipStacks(remainingPreviewStack);
@@ -303,7 +339,8 @@ export function TableView({
 
     if (isRewindOrReset) {
       lastEventSeqRef.current = state.eventSeq;
-      table3dRef.current?.resetTableChips(getTotalPot(state), localPlayer.stack);
+      lastLocalCommitPlayerRef.current = null;
+      table3dRef.current?.resetTableChips(getTotalPot(state), displayRackStack);
       return;
     }
 
@@ -312,6 +349,12 @@ export function TableView({
 
     const latest = state.actionLog[state.actionLog.length - 1];
     if (!latest) return;
+
+    if (lastLocalCommitPlayerRef.current === latest.playerId) {
+      lastLocalCommitPlayerRef.current = null;
+      return;
+    }
+    lastLocalCommitPlayerRef.current = null;
 
     if (latest.playerId !== localPlayer.id && latest.amount > 0) {
       const oppIdx = opponents.findIndex((o) => o.id === latest.playerId);
@@ -329,7 +372,7 @@ export function TableView({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.stateVersion, state.eventSeq, localPlayer.id, localPlayer.stack]);
+  }, [state.stateVersion, state.eventSeq, localPlayer.id, displayRackStack]);
 
   useEffect(() => {
     if (!state.lastAllInEvent) return;
@@ -458,18 +501,19 @@ export function TableView({
     table3dRef.current?.triggerCheckKnock();
     setShowGestureHint(false);
     closeAllPreviews();
-    onAction(localPlayer.id, 'check');
+    onAction(actingPlayer.id, 'check');
   };
 
   const executeCall = () => {
     if (!isMyTurn || callAmount <= 0) return;
     sound.unlock();
-    const isAllIn = callAmount >= localPlayer.stack;
+    const isAllIn = callAmount >= actingPlayer.stack;
+    if (isProxyTurn) lastLocalCommitPlayerRef.current = actingPlayer.id;
     table3dRef.current?.commitGlideToPot(callAmount, isAllIn);
     if (isAllIn) sound.playAllInImpact();
     setShowGestureHint(false);
     resetPreviewState(true);
-    onAction(localPlayer.id, isAllIn ? 'allin' : 'call');
+    onAction(actingPlayer.id, isAllIn ? 'allin' : 'call');
   };
 
   const executeFold = () => {
@@ -477,19 +521,20 @@ export function TableView({
     sound.unlock();
     sound.playFoldSlide();
     closeAllPreviews();
-    onAction(localPlayer.id, 'fold');
+    onAction(actingPlayer.id, 'fold');
   };
 
   const executeCommitAmount = (addAmt: number, forceAllIn = false) => {
     if (!isMyTurn) return;
     sound.unlock();
     setShowGestureHint(false);
-    const isAllIn = forceAllIn || addAmt >= localPlayer.stack;
+    const isAllIn = forceAllIn || addAmt >= actingPlayer.stack;
     if (isAllIn) {
-      table3dRef.current?.commitGlideToPot(localPlayer.stack, true);
+      if (isProxyTurn) lastLocalCommitPlayerRef.current = actingPlayer.id;
+      table3dRef.current?.commitGlideToPot(actingPlayer.stack, true);
       sound.playAllInImpact();
       resetPreviewState(true);
-      onAction(localPlayer.id, 'allin');
+      onAction(actingPlayer.id, 'allin');
       return;
     }
     if (addAmt <= 0 && canCheck) {
@@ -500,12 +545,13 @@ export function TableView({
       executeCall();
       return;
     }
+    if (isProxyTurn) lastLocalCommitPlayerRef.current = actingPlayer.id;
     table3dRef.current?.commitGlideToPot(addAmt, false);
     resetPreviewState(true);
     onAction(
-      localPlayer.id,
+      actingPlayer.id,
       state.currentBet === 0 ? 'bet' : 'raise',
-      localPlayer.bet + addAmt
+      actingPlayer.bet + addAmt
     );
   };
 
@@ -727,7 +773,16 @@ export function TableView({
 
   const sliderPosPct = amountToPos(selectedAddAmount) * 100;
   const raiseExtra = Math.max(0, selectedAddAmount - callAmount);
-  const newTotalStreetBet = localPlayer.bet + selectedAddAmount;
+  const newTotalStreetBet = actingPlayer.bet + selectedAddAmount;
+  const pendingOutflow = previewVisible
+    ? gestureMode === 'allin'
+      ? maxAdd
+      : gestureMode === 'raise'
+        ? selectedAddAmount
+        : gestureMode === 'base'
+          ? callAmount
+          : 0
+    : 0;
 
   return (
     <div
@@ -782,7 +837,8 @@ export function TableView({
           </span>
           <span className="strip-sep">/</span>
           <span className="strip-blinds tabular" data-testid="top-blinds-label">
-            SB {state.settings.smallBlind} / {state.settings.bigBlind}
+            <span className="strip-blinds-prefix">SB </span>
+            {state.settings.smallBlind}/{state.settings.bigBlind}
           </span>
           {state.pendingBlinds && (
             <span className="strip-pending-blinds tabular" data-testid="top-pending-blinds">
@@ -792,6 +848,19 @@ export function TableView({
         </button>
 
         <div className="strip-right">
+          <button
+            type="button"
+            className={`strip-btn-text ${handRankingsOpen ? 'is-active' : ''}`}
+            onClick={() => {
+              sound.playUiTap();
+              setHandRankingsOpen((v) => !v);
+            }}
+            aria-pressed={handRankingsOpen}
+            data-testid="btn-open-hand-rankings"
+            aria-label="役の強さ早見表"
+          >
+            役
+          </button>
           <button
             className="strip-btn-text"
             onClick={() => {
@@ -813,6 +882,24 @@ export function TableView({
             >
               DEV
             </button>
+          )}
+          {state.roomCode !== 'DEMO' && (
+            <span
+              className={`net-status-tag tabular ${transportStatus}`}
+              data-testid="net-status-badge"
+              data-mode={transportMode}
+              data-status={transportStatus}
+              data-peers={connectedPeerCount}
+              title={`Mode: ${transportMode} / Status: ${transportStatus}`}
+            >
+              {transportStatus === 'reconnecting'
+                ? '再接続中'
+                : transportMode === 'webrtc-p2p'
+                  ? connectedPeerCount > 0
+                    ? `P2P ${connectedPeerCount}`
+                    : 'P2P待機'
+                  : 'LOCAL'}
+            </span>
           )}
           <span
             className={`wakelock-tag ${wakeLockActive ? 'on' : ''}`}
@@ -842,6 +929,8 @@ export function TableView({
         {opponents.map((opp, idx) => {
           const pos = getSeatPos(idx, opponents.length);
           const isTurn = state.activePlayerId === opp.id;
+          const isProxiedSeat = sessionMode === 'host' && !opp.isConnected;
+          const showProxyDelta = isProxyTurn && actingPlayer.id === opp.id && pendingOutflow > 0;
           const role = getRoleBadge(opp);
           return (
             <div
@@ -852,13 +941,16 @@ export function TableView({
               <button
                 type="button"
                 className={`seat-plate seat-plate-btn ${isTurn ? 'is-turn' : ''} ${
-                  opp.status === 'folded' ? 'is-folded' : ''
-                } ${opp.status === 'allin' ? 'is-allin' : ''}`}
+                  isTurn && isProxiedSeat ? 'is-proxy-active' : ''
+                } ${opp.status === 'folded' ? 'is-folded' : ''} ${
+                  opp.status === 'allin' ? 'is-allin' : ''
+                }`}
                 onClick={() => {
                   sound.playUiTap();
                   setSelectedStatsPlayerId(opp.id);
                 }}
                 data-testid={`seat-${opp.id}`}
+                data-connected={opp.isConnected ? 'true' : 'false'}
               >
                 <div className="plate-row-top">
                   <span className="plate-name">{opp.name}</span>
@@ -866,9 +958,23 @@ export function TableView({
                   {opp.status === 'allin' && <span className="plate-state-allin">ALL-IN</span>}
                   {opp.status === 'folded' && <span className="plate-state-fold">FOLD</span>}
                   {opp.status === 'sitting_out' && <span className="plate-state-fold">離席</span>}
+                  {isProxiedSeat && opp.status === 'active' && (
+                    <span className="plate-state-proxy">代打ち</span>
+                  )}
                 </div>
                 {state.settings.showAllStacks && (
-                  <div className="plate-stack tabular">{formatChips(opp.stack)}</div>
+                  <div className="plate-stack-row tabular">
+                    <span className="plate-stack">{formatChips(opp.stack)}</span>
+                    {showProxyDelta && (
+                      <span
+                        className={`plate-stack-delta ${
+                          gestureMode === 'allin' ? 'danger' : gestureMode === 'base' ? 'call' : 'raise'
+                        }`}
+                      >
+                        -{formatChips(pendingOutflow)}
+                      </span>
+                    )}
+                  </div>
                 )}
               </button>
               {opp.bet > 0 && (
@@ -879,77 +985,64 @@ export function TableView({
         })}
 
         {/* Local Player Unified Seat Plate (cleanly inside own side of the betting line, shows -N delta during preview) */}
-        {(() => {
-          const pendingOutflow = previewVisible
-            ? gestureMode === 'allin'
-              ? maxAdd
-              : gestureMode === 'raise'
-                ? selectedAddAmount
-                : gestureMode === 'base'
-                  ? callAmount
-                  : 0
-            : 0;
-
-          return (
-            <div
-              className="seat-anchor seat-anchor-me"
-              style={{ left: '10px', top: '57.5%' }}
-            >
-              <button
-                type="button"
-                className={`seat-plate seat-plate-btn seat-plate-me ${isMyTurn ? 'is-turn' : ''} ${
-                  localPlayer.status === 'folded' ? 'is-folded' : ''
-                } ${localPlayer.status === 'allin' ? 'is-allin' : ''}`}
-                onClick={() => {
-                  sound.playUiTap();
-                  setSelectedStatsPlayerId(localPlayer.id);
-                }}
-                data-testid="seat-me"
-              >
-                <div className="plate-row-top">
-                  <span className="plate-name">{localPlayer.name}</span>
-                  {getRoleBadge(localPlayer) && (
-                    <span className="dealer-badge">{getRoleBadge(localPlayer)}</span>
-                  )}
-                  {localPlayer.status === 'allin' && <span className="plate-state-allin">ALL-IN</span>}
-                  {localPlayer.status === 'folded' && <span className="plate-state-fold">FOLD</span>}
-                </div>
-                <div className="plate-stack-row tabular">
-                  <span className="plate-stack" data-testid="my-stack">
-                    {formatChips(localPlayer.stack)}
-                  </span>
-                  {pendingOutflow > 0 && (
-                    <span
-                      className={`plate-stack-delta ${
-                        gestureMode === 'allin' ? 'danger' : gestureMode === 'base' ? 'call' : 'raise'
-                      }`}
-                      data-testid="my-stack-delta"
-                    >
-                      -{formatChips(pendingOutflow)}
-                    </span>
-                  )}
-                </div>
-              </button>
-              {localPlayer.bet > 0 && (
-                <div className="seat-street-bet tabular" data-testid="my-street-bet">
-                  場 {formatChips(localPlayer.bet)}
-                </div>
+        <div
+          className="seat-anchor seat-anchor-me"
+          style={{ left: '10px', top: '57.5%' }}
+        >
+          <button
+            type="button"
+            className={`seat-plate seat-plate-btn seat-plate-me ${isOwnSeatTurn ? 'is-turn' : ''} ${
+              localPlayer.status === 'folded' ? 'is-folded' : ''
+            } ${localPlayer.status === 'allin' ? 'is-allin' : ''}`}
+            onClick={() => {
+              sound.playUiTap();
+              setSelectedStatsPlayerId(localPlayer.id);
+            }}
+            data-testid="seat-me"
+          >
+            <div className="plate-row-top">
+              <span className="plate-name">{localPlayer.name}</span>
+              {getRoleBadge(localPlayer) && (
+                <span className="dealer-badge">{getRoleBadge(localPlayer)}</span>
+              )}
+              {localPlayer.status === 'allin' && <span className="plate-state-allin">ALL-IN</span>}
+              {localPlayer.status === 'folded' && <span className="plate-state-fold">FOLD</span>}
+            </div>
+            <div className="plate-stack-row tabular">
+              <span className="plate-stack" data-testid="my-stack">
+                {formatChips(localPlayer.stack)}
+              </span>
+              {!isProxyTurn && pendingOutflow > 0 && (
+                <span
+                  className={`plate-stack-delta ${
+                    gestureMode === 'allin' ? 'danger' : gestureMode === 'base' ? 'call' : 'raise'
+                  }`}
+                  data-testid="my-stack-delta"
+                >
+                  -{formatChips(pendingOutflow)}
+                </span>
               )}
             </div>
-          );
-        })()}
+          </button>
+          {localPlayer.bet > 0 && (
+            <div className="seat-street-bet tabular" data-testid="my-street-bet">
+              場 {formatChips(localPlayer.bet)}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Center POT Board -> Fixed-position HUD that smoothly morphs into 2 columns during Glide/Raise! */}
-      <button
-        type="button"
-        className={`center-pot-board ${previewVisible ? `is-expanded mode-${gestureMode}` : ''}`}
-        onClick={() => {
-          sound.playUiTap();
-          setBoardOpen((v) => !v);
-        }}
-        data-testid="btn-pot-board"
-      >
+      {!(state.street === 'idle' && isHostAuthority && state.players.length < 2) && (
+        <button
+          type="button"
+          className={`center-pot-board ${previewVisible ? `is-expanded mode-${gestureMode}` : ''}`}
+          onClick={() => {
+            sound.playUiTap();
+            setBoardOpen((v) => !v);
+          }}
+          data-testid="btn-pot-board"
+        >
         <div className="pot-col-main">
           <span className="center-pot-label">POT 総額</span>
           <strong className="center-pot-amount tabular">{formatChips(totalPot)}</strong>
@@ -980,7 +1073,7 @@ export function TableView({
                 </strong>
                 <span className="pot-live-sub tabular">
                   計 {formatChips(selectedAddAmount)}
-                  {localPlayer.bet > 0 ? ` (場 ${formatChips(newTotalStreetBet)})` : ''}
+                  {actingPlayer.bet > 0 ? ` (場 ${formatChips(newTotalStreetBet)})` : ''}
                 </span>
               </>
             )}
@@ -1031,7 +1124,8 @@ export function TableView({
             )}
           </div>
         )}
-      </button>
+        </button>
+      )}
 
       {/* SLIME-METABALL MORPHING SHIFT-LEVER UI:
           Inline SVG Gooey filter makes liquid slime ooze through the left/bottom/top passages
@@ -1214,28 +1308,89 @@ export function TableView({
 
       {/* Idle Deal CTA */}
       {state.street === 'idle' && (
-        <div className="floating-deal-cta">
-          <button
-            className="btn-sharp-gold"
-            onClick={onStartNextHand}
-            data-testid="btn-deal-hand"
-          >
-            ハンド #{state.handNumber + 1} を開始（SB/BB 自動徴収）
-          </button>
+        <div
+          className={`floating-deal-cta ${
+            isHostAuthority && state.players.length < 2 ? 'is-host-waiting' : ''
+          }`}
+        >
+          {!isHostAuthority ? (
+            <div className="waiting-room-banner" data-testid="guest-waiting-banner">
+              ホストのハンド開始を待っています（参加 {state.players.length}人）
+            </div>
+          ) : state.players.length < 2 ? (
+            <div className="waiting-room-banner host-invite-card" data-testid="host-waiting-banner">
+              <div className="host-invite-head tabular">
+                <span>参加者を待機中</span>
+                <strong className="host-invite-code" data-testid="waiting-room-code">
+                  ルーム {state.roomCode}
+                </strong>
+              </div>
+              {inviteUrl && (
+                <QrCodeSvg
+                  value={inviteUrl}
+                  size={132}
+                  label={`ルーム ${state.roomCode} への招待QRコード`}
+                  testId="host-waiting-qr"
+                />
+              )}
+              <p className="host-invite-caption">
+                カメラ読取か、4桁コードで参加できます
+              </p>
+              <div className="host-invite-actions">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  data-testid="btn-copy-invite-url"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(inviteUrl);
+                      setCopiedInvite(true);
+                      window.setTimeout(() => setCopiedInvite(false), 2000);
+                    } catch {
+                      setCopiedInvite(false);
+                    }
+                  }}
+                >
+                  {copiedInvite ? 'リンクをコピー済' : '招待リンクコピー'}
+                </button>
+                {onOpenOfflineQr && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => {
+                      sound.playUiTap();
+                      onOpenOfflineQr();
+                    }}
+                    data-testid="btn-open-offline-qr"
+                  >
+                    ネット不要QR
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <button
+              className="btn-sharp-gold"
+              onClick={onStartNextHand}
+              data-testid="btn-deal-hand"
+            >
+              ハンド #{state.handNumber + 1} を開始（SB/BB 自動徴収）
+            </button>
+          )}
         </div>
       )}
 
       {/* Direct 3D Chip-Pile Touch Pad */}
       {isMyTurn && !raisePanelOpen && (
         <div
-          className="chip-glide-pad"
+          className={`chip-glide-pad ${isProxyTurn ? 'is-proxy-turn' : ''}`}
           onPointerDown={handleChipPadPointerDown}
           onPointerMove={handleChipPadPointerMove}
           onPointerUp={handleChipPadPointerUp}
           onPointerCancel={closeAllPreviews}
           data-testid="chip-glide-pad"
         >
-          {showGestureHint && !gestureActive && (
+          {showGestureHint && !gestureActive && !isProxyTurn && (
             <div className="glide-micro-hint">
               長押しでスライド操作（上: レイズ・ALL IN ／ 左: フォールド ／ 下: キャンセル）
             </div>
@@ -1246,6 +1401,12 @@ export function TableView({
       {/* BOTTOM RAISE PANEL: Shortcuts + Direct Numeric Input beside them + Precision Slider */}
       {isMyTurn && raisePanelOpen && (
         <div className="poker-raise-panel" data-testid="poker-raise-panel">
+          {isProxyTurn && (
+            <div className="proxy-turn-banner proxy-turn-banner-inline" data-testid="proxy-turn-banner" role="status">
+              <span className="proxy-banner-title">{actingPlayer.name} の代打ちターン</span>
+              <span className="proxy-banner-stack tabular">持ち {formatChips(actingPlayer.stack)}</span>
+            </div>
+          )}
           {/* Row 1: Shortcuts (MIN / 1/2 / POT / ALL-IN) + Direct Number Input beside them */}
           <div className="preset-with-input-row">
             <button
@@ -1354,9 +1515,21 @@ export function TableView({
         </div>
       )}
 
+      {/* Host Auto-Proxy Turn Banner (ONLY for unconnected / disconnected seats) */}
+      {isProxyTurn && !raisePanelOpen && state.street !== 'ended' && (
+        <div className="proxy-turn-banner" data-testid="proxy-turn-banner" role="status">
+          <span className="proxy-banner-title">{actingPlayer.name} の代打ちターン</span>
+          <span className="proxy-banner-stack tabular">持ち {formatChips(actingPlayer.stack)}</span>
+        </div>
+      )}
+
       {/* Clean Full-Width Bottom Action Bar (player stack moved to unified middle-left seat plate) */}
       {!raisePanelOpen && state.street !== 'ended' && (
-        <footer className={`bottom-assist-bar ${isMyTurn ? 'my-turn' : ''}`}>
+        <footer
+          className={`bottom-assist-bar ${isMyTurn ? 'my-turn' : ''} ${
+            isProxyTurn ? 'is-proxy-turn' : ''
+          }`}
+        >
           <div className="assist-actions">
             <button
               className="assist-btn assist-fold"
@@ -1811,6 +1984,11 @@ export function TableView({
           </div>
         </div>
       )}
+
+      <HandRankingsSheet
+        open={handRankingsOpen}
+        onClose={() => setHandRankingsOpen(false)}
+      />
     </div>
   );
 }

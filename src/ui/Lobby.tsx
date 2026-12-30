@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { extractJoinCodeFromSearch } from '../net/sdpCodec';
 import { startSonicListener, type SonicBand } from '../net/sonicPairing';
 import type { PairingMethod } from '../observability';
+import { OfflineQrPairingSheet } from './OfflineQrPairingSheet';
 
 export interface LobbyStartConfig {
   mode: 'demo' | 'host' | 'guest';
@@ -15,6 +17,8 @@ export interface LobbyStartConfig {
 interface LobbyProps {
   onStart: (config: LobbyStartConfig) => void;
   onSonicPairingResult?: (band: SonicBand, success: boolean) => void;
+  onAcceptOfflineOffer?: (offerToken: string, playerName: string) => Promise<string>;
+  onCancelOfflineOffer?: () => void;
 }
 
 function generateRoomCode(): string {
@@ -26,18 +30,30 @@ function generateRoomCode(): string {
   return out;
 }
 
+function getInitialJoinCode(): string {
+  if (typeof window === 'undefined') return '';
+  return extractJoinCodeFromSearch(window.location.search) ?? '';
+}
+
 function getInitialTab(): 'quick' | 'host' | 'join' {
   if (typeof window === 'undefined') return 'quick';
+  if (extractJoinCodeFromSearch(window.location.search)) return 'join';
   const param = new URLSearchParams(window.location.search).get('tab');
   if (param === 'host' || param === 'join') return param;
   return 'quick';
 }
 
-export function Lobby({ onStart, onSonicPairingResult }: LobbyProps) {
+export function Lobby({
+  onStart,
+  onSonicPairingResult,
+  onAcceptOfflineOffer,
+  onCancelOfflineOffer,
+}: LobbyProps) {
+  const [initialUrlJoinCode] = useState(getInitialJoinCode);
   const [tab, setTab] = useState<'quick' | 'host' | 'join'>(getInitialTab);
   const [playerName, setPlayerName] = useState('You');
   const [roomCode, setRoomCode] = useState(() => generateRoomCode());
-  const [joinCode, setJoinCode] = useState('');
+  const [joinCode, setJoinCode] = useState(initialUrlJoinCode);
   const [initialStackText, setInitialStackText] = useState('2000');
   const [smallBlindText, setSmallBlindText] = useState('10');
   const [bigBlindText, setBigBlindText] = useState('20');
@@ -45,6 +61,7 @@ export function Lobby({ onStart, onSonicPairingResult }: LobbyProps) {
   const [sonicBand, setSonicBand] = useState<SonicBand>('chime');
   const [sonicStatus, setSonicStatus] = useState('');
   const [detectedViaSonic, setDetectedViaSonic] = useState<SonicBand | null>(null);
+  const [offlineQrOpen, setOfflineQrOpen] = useState(false);
 
   const parsedInitialStack = Math.floor(Number(initialStackText));
   const parsedSB = Math.floor(Number(smallBlindText));
@@ -162,6 +179,7 @@ export function Lobby({ onStart, onSonicPairingResult }: LobbyProps) {
                 value={playerName}
                 onChange={(e) => setPlayerName(e.target.value)}
                 maxLength={12}
+                data-testid="input-host-name"
               />
             </label>
             <div className="field-row">
@@ -197,7 +215,7 @@ export function Lobby({ onStart, onSonicPairingResult }: LobbyProps) {
             {hostConfigError && <p className="field-error">{hostConfigError}</p>}
             <div className="room-code-preview">
               <span>ルームコード</span>
-              <strong>{roomCode}</strong>
+              <strong data-testid="host-room-code">{roomCode}</strong>
               <button className="btn-ghost-sm" onClick={() => setRoomCode(generateRoomCode())}>
                 再生成
               </button>
@@ -225,12 +243,18 @@ export function Lobby({ onStart, onSonicPairingResult }: LobbyProps) {
 
         {tab === 'join' && (
           <div className="lobby-panel">
+            {initialUrlJoinCode && joinCode === initialUrlJoinCode && (
+              <p className="join-url-notice tabular" data-testid="join-url-notice">
+                招待リンクからルーム {initialUrlJoinCode} を入力しました。名前を入力して参加できます。
+              </p>
+            )}
             <label className="field">
               <span>あなたの名前</span>
               <input
                 value={playerName}
                 onChange={(e) => setPlayerName(e.target.value)}
                 maxLength={12}
+                data-testid="input-join-name"
               />
             </label>
             <label className="field">
@@ -241,6 +265,7 @@ export function Lobby({ onStart, onSonicPairingResult }: LobbyProps) {
                 placeholder="例: A7K2"
                 maxLength={6}
                 className="code-input"
+                data-testid="input-join-code"
               />
             </label>
 
@@ -250,44 +275,75 @@ export function Lobby({ onStart, onSonicPairingResult }: LobbyProps) {
                 onClick={() => void handleSonicListen()}
                 disabled={listeningSonic}
               >
-                {listeningSonic ? '音波受信中...' : '音波で自動参加（マイク受信）'}
+                {listeningSonic ? '招待音を受信中...' : '招待音で自動入力'}
               </button>
               <select
                 value={sonicBand}
                 onChange={(e) => setSonicBand(e.target.value as SonicBand)}
-                aria-label="Sonic Band"
+                aria-label="招待音の種類"
               >
-                <option value="chime">高域チャイム（iOS推奨）</option>
-                <option value="ultrasound">準超音波（静かな部屋）</option>
+                <option value="chime">チャイム音（推奨）</option>
+                <option value="ultrasound">静かな高音</option>
               </select>
             </div>
             {sonicStatus && <p className="sonic-status">{sonicStatus}</p>}
 
             <button
               className="btn-primary btn-large"
+              data-testid="btn-join-room"
               disabled={!joinCode.trim()}
               onClick={() =>
                 onStart({
                   mode: 'guest',
                   playerName: playerName.trim() || 'Guest',
                   roomCode: joinCode.trim(),
-                  initialStack: Number.isInteger(parsedInitialStack) && parsedInitialStack >= 10 ? parsedInitialStack : 2000,
-                  smallBlind: Number.isInteger(parsedSB) && parsedSB >= 1 ? parsedSB : 10,
+                  initialStack:
+                    Number.isInteger(parsedInitialStack) && parsedInitialStack >= 10
+                      ? parsedInitialStack
+                      : 2000,
+                  smallBlind:
+                    Number.isInteger(parsedSB) && parsedSB >= 1 ? parsedSB : 10,
                   bigBlind: Number.isInteger(parsedBB) && parsedBB >= 1 ? parsedBB : 20,
                   pairingMethod:
                     detectedViaSonic === 'ultrasound'
                       ? 'sonic-ultrasound'
                       : detectedViaSonic === 'chime'
                         ? 'sonic-chime'
-                        : 'code',
+                        : initialUrlJoinCode && joinCode.trim() === initialUrlJoinCode
+                          ? 'qr'
+                          : 'code',
                 })
               }
             >
               ルームに参加する
             </button>
+
+            {onAcceptOfflineOffer && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setOfflineQrOpen(true)}
+                data-testid="btn-lobby-offline-qr"
+              >
+                ネット不要で直接参加（QR）
+              </button>
+            )}
           </div>
         )}
       </div>
+
+      {onAcceptOfflineOffer && (
+        <OfflineQrPairingSheet
+          mode="guest"
+          open={offlineQrOpen}
+          playerName={playerName}
+          onClose={() => {
+            setOfflineQrOpen(false);
+            onCancelOfflineOffer?.();
+          }}
+          onAcceptOffer={onAcceptOfflineOffer}
+        />
+      )}
     </div>
   );
 }

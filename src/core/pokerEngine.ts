@@ -1,5 +1,6 @@
 import { calculateSidePots, splitPotAmount } from './sidePots';
 import type {
+  ActingControlState,
   ActionIntent,
   ActionLogKind,
   EngineErrorCode,
@@ -8,6 +9,7 @@ import type {
   GameState,
   Player,
   ReducerContext,
+  SessionMode,
   Street,
   TableSettings,
   TransitionResult,
@@ -262,6 +264,53 @@ export function getValidActions(state: GameState, playerId: string): ValidAction
     allInAmount: player.stack,
     isRaiseLocked: raiseLocked,
   };
+}
+
+/**
+ * Pure control-authority resolver for hybrid local/remote play.
+ * - Any terminal may control its own seat when it is their active turn.
+ * - A host terminal (`sessionMode === 'host'`) automatically gains proxy control
+ *   ONLY when the active turn belongs to an unconnected/disconnected player (`isConnected === false`).
+ * - Connected guest seats (`isConnected === true`) are strictly non-controllable from the host terminal.
+ */
+export function resolveActingControl(
+  state: GameState,
+  localPlayerId: string,
+  sessionMode: SessionMode
+): ActingControlState {
+  const none: ActingControlState = {
+    actingPlayerId: null,
+    isProxyTurn: false,
+    actingPlayer: null,
+  };
+
+  const isBetting =
+    state.street === 'preflop' ||
+    state.street === 'flop' ||
+    state.street === 'turn' ||
+    state.street === 'river';
+  if (!isBetting || !state.activePlayerId) return none;
+
+  const activePlayer = state.players.find((p) => p.id === state.activePlayerId);
+  if (!activePlayer || activePlayer.status !== 'active') return none;
+
+  if (activePlayer.id === localPlayerId) {
+    return {
+      actingPlayerId: activePlayer.id,
+      isProxyTurn: false,
+      actingPlayer: activePlayer,
+    };
+  }
+
+  if (sessionMode === 'host' && activePlayer.isConnected === false) {
+    return {
+      actingPlayerId: activePlayer.id,
+      isProxyTurn: true,
+      actingPlayer: activePlayer,
+    };
+  }
+
+  return none;
 }
 
 function finalizeSingleWinner(next: GameSnapshot, winner: Player, now: number): void {
@@ -1059,6 +1108,7 @@ function handleAddPlayer(
   id: string,
   name: string,
   stack: number | undefined,
+  isConnected: boolean | undefined,
   now: number
 ): TransitionResult {
   if (state.street === 'ended') {
@@ -1079,6 +1129,7 @@ function handleAddPlayer(
   const next = stripUndo(state);
   const undoStack = pushUndo(state);
   const maxSeat = next.players.reduce((m, p) => Math.max(m, p.seatIndex), -1);
+  const connectedFlag = isConnected ?? true;
 
   next.players.push({
     id,
@@ -1089,7 +1140,7 @@ function handleAddPlayer(
     totalContributed: 0,
     status: next.street === 'idle' ? 'active' : 'waiting_next_hand',
     hasActedThisStreet: false,
-    isConnected: true,
+    isConnected: connectedFlag,
     totalBuyIn: buyIn,
   });
 
@@ -1111,7 +1162,35 @@ function handleAddPlayer(
       undoStack,
       lastTransitionType: 'ADD_PLAYER',
     },
-    { type: 'ADD_PLAYER', id, name: trimmed, stack: buyIn }
+    { type: 'ADD_PLAYER', id, name: trimmed, stack: buyIn, isConnected: connectedFlag }
+  );
+}
+
+function handleSetPlayerConnected(
+  state: GameState,
+  playerId: string,
+  isConnected: boolean
+): TransitionResult {
+  const existing = state.players.find((p) => p.id === playerId);
+  if (!existing) {
+    return fail(state, 'PLAYER_NOT_FOUND', 'プレイヤーが見つかりません。');
+  }
+  if (existing.isConnected === isConnected) {
+    return succeed(state, { type: 'SET_PLAYER_CONNECTED', playerId, isConnected });
+  }
+
+  const next = stripUndo(state);
+  const target = next.players.find((p) => p.id === playerId)!;
+  target.isConnected = isConnected;
+
+  return succeed(
+    {
+      ...next,
+      stateVersion: state.stateVersion + 1,
+      undoStack: state.undoStack,
+      lastTransitionType: 'SET_PLAYER_CONNECTED',
+    },
+    { type: 'SET_PLAYER_CONNECTED', playerId, isConnected }
   );
 }
 
@@ -1356,6 +1435,21 @@ function handleUpdateSettings(
   return succeed(working, { type: 'UPDATE_SETTINGS', patch });
 }
 
+function restoreWithLiveConnectionState(
+  current: GameState,
+  snapshot: GameSnapshot
+): GameSnapshot {
+  const liveConnected = new Map(current.players.map((p) => [p.id, p.isConnected]));
+  const restored = structuredClone(snapshot);
+  for (const p of restored.players) {
+    const live = liveConnected.get(p.id);
+    if (live !== undefined) {
+      p.isConnected = live;
+    }
+  }
+  return restored;
+}
+
 function handleUndo(state: GameState, steps = 1): TransitionResult {
   const count = Math.max(1, Math.floor(steps));
   if (state.undoStack.length === 0) {
@@ -1373,7 +1467,7 @@ function handleUndo(state: GameState, steps = 1): TransitionResult {
 
   return succeed(
     {
-      ...structuredClone(previous),
+      ...restoreWithLiveConnectionState(state, previous),
       stateVersion: state.stateVersion + 1,
       undoStack,
       lastTransitionType: 'UNDO',
@@ -1394,7 +1488,7 @@ function handleUndoToPlayerTurn(state: GameState, playerId: string): TransitionR
       const undoStack = state.undoStack.slice(0, i);
       return succeed(
         {
-          ...structuredClone(snap),
+          ...restoreWithLiveConnectionState(state, snap),
           stateVersion: state.stateVersion + 1,
           undoStack,
           lastTransitionType: 'UNDO_TO_PLAYER_TURN',
@@ -1442,7 +1536,9 @@ export function reduceGame(
     case 'CANCEL_PENDING_BLINDS':
       return handleCancelPendingBlinds(state);
     case 'ADD_PLAYER':
-      return handleAddPlayer(state, command.id, command.name, command.stack, now);
+      return handleAddPlayer(state, command.id, command.name, command.stack, command.isConnected, now);
+    case 'SET_PLAYER_CONNECTED':
+      return handleSetPlayerConnected(state, command.playerId, command.isConnected);
     case 'REMOVE_PLAYER':
       return handleRemovePlayer(state, command.playerId, now);
     case 'TOGGLE_SIT_OUT':

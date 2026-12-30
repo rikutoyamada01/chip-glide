@@ -43,8 +43,8 @@ export function LandingPage() {
           本文へスキップ
         </a>
 
-        {/* Clean single-row header — typographic wordmark, no cartoon icon, no arrow spam */}
-        <header className="sticky top-0 z-40 border-b border-border bg-bg/92 backdrop-blur-sm">
+        {/* Clean single-row header — solid paper surface, typographic wordmark */}
+        <header className="sticky top-0 z-40 border-b border-border bg-bg">
           <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
             <a
               href="#top"
@@ -114,7 +114,7 @@ export function LandingPage() {
                       size="md"
                       className="w-full"
                     >
-                      4人デモ卓を触ってみる
+                      4人デモ卓でチップを滑らせる
                     </LinkButton>
                     <LinkButton
                       href="./app/?tab=host"
@@ -132,7 +132,7 @@ export function LandingPage() {
         </header>
 
         <main id="main-content">
-          {/* Hero: Headline + one clear sentence + actions + real 3D app capture */}
+          {/* Hero: 3-second tactile chip-gliding hook + real 3D app capture */}
           <section id="top" className="bg-bg">
             <div className="mx-auto max-w-6xl px-5 pb-16 pt-12 sm:px-8 sm:pb-24 sm:pt-16 lg:py-20">
               <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-10">
@@ -142,45 +142,28 @@ export function LandingPage() {
                   transition={{ duration: 0.42, ease: KOWALSKI_EASE }}
                   className="lg:col-span-7"
                 >
-                  <h1 className="hp-jp-display text-[1.9rem] font-bold leading-[1.2] tracking-[-0.03em] text-ink sm:text-[3.1rem] lg:text-[3.45rem]">
-                    トランプさえあれば、
+                  <h1 className="hp-jp-display text-[1.9rem] font-bold leading-[1.2] tracking-[-0.03em] text-ink sm:text-[3.05rem] lg:text-[3.35rem]">
+                    ボタンじゃ物足りない。
                     <br />
-                    スマホがチップになる。
+                    チップを滑らせて、卓が湧く。
                   </h1>
 
-                  <p className="mt-6 max-w-[34rem] text-base leading-[1.85] text-ink-secondary sm:text-[17px]">
-                    重いチップケースを持ち歩かなくても、テーブルにスマホを置くだけでポーカーを始められます。手元のチップを指で滑らせてベットやオールイン、面倒なポット計算から精算まで登録不要・無料で完結します。
+                  <p className="mt-6 max-w-[35rem] text-base leading-[1.85] text-ink-secondary sm:text-[17px]">
+                    トランプ1組とスマホだけで始まるポーカー。手元のリアルなチップを指で上へ滑らせればレイズやオールイン、左へ滑らせればフォールド。賭ける手触りの気持ちよさはそのままに、役早見表・充電切れ時の自動代打ち・サイドポット計算・精算まで全部まとめて片づきます。
                   </p>
 
                   <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center">
                     <LinkButton href="./app/?mode=demo" variant="primary" size="lg">
-                      4人デモ卓を触ってみる
+                      4人デモ卓でチップを滑らせる
                     </LinkButton>
                     <LinkButton href="./app/?tab=host" variant="secondary" size="lg">
                       友達と卓を作る
                     </LinkButton>
                   </div>
 
-                  <dl className="mt-10 grid max-w-md grid-cols-3 gap-6 border-t border-border pt-6">
-                    <div>
-                      <dt className="text-xs text-ink-muted">料金</dt>
-                      <dd className="hp-tabular mt-1 text-base font-semibold text-ink">
-                        無料
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-ink-muted">登録・アプリ</dt>
-                      <dd className="mt-1 text-base font-semibold text-ink">
-                        不要
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-ink-muted">対応人数</dt>
-                      <dd className="hp-tabular mt-1 text-base font-semibold text-ink">
-                        2〜9人
-                      </dd>
-                    </div>
-                  </dl>
+                  <p className="mt-6 border-t border-border pt-4 text-sm text-ink-muted">
+                    登録もアプリインストールも不要。ブラウザだけで2〜9人まで無料で遊べます。
+                  </p>
                 </motion.div>
 
                 {/* Real app screenshot standing out crisply against warm stone paper */}
@@ -197,7 +180,7 @@ export function LandingPage() {
                     >
                       <DeviceFrame elevated={false}>
                         <img
-                          src="./images/hp-settlement.webp"
+                          src="./images/hp-rankings.webp"
                           alt=""
                           width={540}
                           height={1169}
@@ -230,7 +213,7 @@ export function LandingPage() {
           {/* Interactive 4-scene real app showcase */}
           <LiveStage />
 
-          {/* Player-centric benefits (change of paper, zero icon tiles, zero jargon) */}
+          {/* 4 pillars solving real home-game & travel-trip host pain points */}
           <section
             id="reasons"
             aria-labelledby="reasons-heading"
@@ -242,10 +225,10 @@ export function LandingPage() {
                   id="reasons-heading"
                   className="hp-jp-display text-2xl font-bold tracking-[-0.025em] text-ink sm:text-[2.1rem]"
                 >
-                  家でのポーカーが途中で止まらない工夫
+                  宅飲みや旅行のポーカーが、途中で止まらない理由
                 </h2>
                 <p className="mt-3 text-[15px] leading-relaxed text-ink-secondary">
-                  テーブルを囲んで遊ぶときにつまずきやすい場面を、あらかじめ潰してあります。
+                  「初心者も混ざる」「充電が切れる」「計算で止まる」——主催する人が一番困る4つの場面を先回りしています。
                 </p>
               </div>
 
@@ -270,7 +253,7 @@ export function LandingPage() {
             </div>
           </section>
 
-          {/* 3 genuine ordered steps */}
+          {/* 3 genuine ordered steps (clean editorial vertical rhythm, no templated 3-card grid) */}
           <section
             id="how-to-play"
             aria-labelledby="how-to-play-heading"
@@ -294,19 +277,19 @@ export function LandingPage() {
                 </LinkButton>
               </div>
 
-              <ol className="mt-12 grid grid-cols-1 divide-y divide-border border-y border-border md:grid-cols-3 md:divide-x md:divide-y-0">
+              <ol className="mt-10 divide-y divide-border border-y border-border">
                 {HOW_TO_PLAY_STEPS.map((item) => (
                   <li
                     key={item.step}
-                    className="py-8 md:px-8 md:first:pl-0 md:last:pr-0"
+                    className="grid gap-3 py-7 sm:grid-cols-12 sm:items-baseline sm:gap-6"
                   >
-                    <span className="hp-tabular font-display text-3xl font-semibold text-accent">
+                    <span className="hp-tabular font-display text-2xl font-semibold text-accent sm:col-span-1">
                       {item.step}
                     </span>
-                    <h3 className="hp-jp-display mt-3 text-lg font-bold tracking-[-0.015em] text-ink">
+                    <h3 className="hp-jp-display text-lg font-bold tracking-[-0.015em] text-ink sm:col-span-4">
                       {item.title}
                     </h3>
-                    <p className="mt-2.5 text-sm leading-[1.85] text-ink-secondary">
+                    <p className="text-sm leading-[1.85] text-ink-secondary sm:col-span-7">
                       {item.body}
                     </p>
                   </li>
