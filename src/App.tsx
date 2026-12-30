@@ -3,6 +3,7 @@ import {
   createInitialGameState,
   getValidActions,
   reduceGame,
+  resolveActingControl,
 } from './core/pokerEngine';
 import type {
   ActionType,
@@ -19,20 +20,35 @@ import {
   loadPersistedState,
   savePersistedState,
 } from './net/iosResilience';
-import { StarP2PTransport } from './net/p2pTransport';
+import { StarP2PTransport, type TransportStatus } from './net/p2pTransport';
 import { parseGameSnapshot } from './net/protocol';
+import { decodeSdpToken } from './net/sdpCodec';
 import type { SonicBand } from './net/sonicPairing';
-import { AppLogger, TelemetryService } from './observability';
+import { AppLogger, TelemetryService, type ConnectionMode } from './observability';
 import { getChipSkin } from './render/chipSkins';
 import type { RenderPerfSample } from './render/PokerTable3D';
 import { DevToolsPanel } from './ui/DevToolsPanel';
 import { HostDrawer, type DrawerSectionFocus } from './ui/HostDrawer';
 import { Lobby, type LobbyStartConfig } from './ui/Lobby';
+import { OfflineQrPairingSheet } from './ui/OfflineQrPairingSheet';
 import { TableView } from './ui/TableView';
 
 const TELEMETRY_ENDPOINT =
   (import.meta as unknown as { env?: { VITE_TELEMETRY_ENDPOINT?: string } }).env
     ?.VITE_TELEMETRY_ENDPOINT ?? null;
+
+function getOrCreateGuestPeerId(roomCode: string): string {
+  const key = `chip_glide_pid_${roomCode.toUpperCase()}`;
+  try {
+    const existing = sessionStorage.getItem(key);
+    if (existing) return existing;
+    const generated = `guest-${Math.random().toString(36).slice(2, 8)}`;
+    sessionStorage.setItem(key, generated);
+    return generated;
+  } catch {
+    return `guest-${Math.random().toString(36).slice(2, 8)}`;
+  }
+}
 
 export function App() {
   const [session, setSession] = useState<LobbyStartConfig | null>(null);
@@ -40,19 +56,26 @@ export function App() {
   const [localPlayerId, setLocalPlayerId] = useState<string>('p1');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerFocus, setDrawerFocus] = useState<DrawerSectionFocus>('top');
+  const [offlineQrOpen, setOfflineQrOpen] = useState(false);
   const [devOpen, setDevOpen] = useState(false);
   const [autoOpponents, setAutoOpponents] = useState(true);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [soundMuted, setSoundMuted] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [transportStatus, setTransportStatus] = useState<TransportStatus>('disconnected');
+  const [transportMode, setTransportMode] = useState<ConnectionMode>('demo');
+  const [connectedPeerCount, setConnectedPeerCount] = useState(0);
 
   const soundRef = useRef<SoundEngine | null>(null);
   const wakeLockRef = useRef<WakeLockGuard | null>(null);
   const loggerRef = useRef<AppLogger | null>(null);
   const telemetryRef = useRef<TelemetryService | null>(null);
   const transportRef = useRef<StarP2PTransport | null>(null);
+  const pendingGuestTransportRef = useRef<StarP2PTransport | null>(null);
   const stateRef = useRef<GameState | null>(null);
   const sessionRef = useRef<LobbyStartConfig | null>(null);
+  const peerToPlayerRef = useRef<Map<string, string>>(new Map());
+  const needsResyncRef = useRef<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
 
   if (!soundRef.current) soundRef.current = new SoundEngine();
@@ -78,17 +101,19 @@ export function App() {
     }, 2600);
   }, []);
 
-  const broadcastHostState = useCallback((next: GameState) => {
+  const broadcastHostState = useCallback((next: GameState, targetPeerId?: string) => {
     const { undoStack: _u, ...wireState } = next;
     const json = JSON.stringify(wireState);
-    const saved = savePersistedState(next.roomCode, json);
-    if (!saved) {
-      loggerRef.current?.warn('resilience', 'persist_state_failed', {
-        stateVersion: next.stateVersion,
-        bytes: json.length,
-      });
+    if (!targetPeerId) {
+      const saved = savePersistedState(next.roomCode, json);
+      if (!saved) {
+        loggerRef.current?.warn('resilience', 'persist_state_failed', {
+          stateVersion: next.stateVersion,
+          bytes: json.length,
+        });
+      }
     }
-    transportRef.current?.sendSnapshot(next.stateVersion, json);
+    transportRef.current?.sendSnapshot(next.stateVersion, json, targetPeerId);
   }, []);
 
   /**
@@ -276,6 +301,9 @@ export function App() {
 
     if (config.mode === 'demo') {
       setLocalPlayerId('p1');
+      setTransportMode('demo');
+      setTransportStatus('connected');
+      setConnectedPeerCount(0);
       const base = createInitialGameState(
         'DEMO',
         [
@@ -298,121 +326,221 @@ export function App() {
     }
 
     const isHost = config.mode === 'host';
-    const myId = isHost ? 'host-1' : `guest-${Math.random().toString(36).slice(2, 6)}`;
+    const myId = isHost ? 'host-1' : getOrCreateGuestPeerId(config.roomCode);
     setLocalPlayerId(myId);
+    needsResyncRef.current = !isHost;
+    setTransportStatus('connecting');
+    setTransportMode('broadcast-local');
+    setConnectedPeerCount(0);
 
+    peerToPlayerRef.current.clear();
     transportRef.current?.destroy();
-    const transport = new StarP2PTransport(config.roomCode, isHost, {
-      onStatusChange: (status) => {
-        loggerRef.current?.info('net', 'transport_status_changed', { status });
-        if (status === 'reconnecting') {
-          telemetryRef.current?.recordDisconnect();
-        }
-      },
-      onReconnectComplete: (durationMs) => {
-        telemetryRef.current?.recordReconnect(durationMs);
-        loggerRef.current?.info('net', 'transport_reconnected', {
-          durationMs: Math.round(durationMs),
-        });
-      },
-      onPacketDecodeError: (byteLength) => {
-        loggerRef.current?.warn('net', 'packet_decode_failed', { byteLength });
-      },
-      onRttUpdate: (rttMs) => telemetryRef.current?.recordRtt(rttMs),
-      onPacket: (pkt, byteLength) => {
-        const cur = stateRef.current;
-        if (isHost && cur) {
-          if (pkt.type === 'join_req') {
+    const transport = new StarP2PTransport(
+      config.roomCode,
+      isHost,
+      {
+        onTransportModeChange: (mode) => {
+          setTransportMode(mode);
+          telemetryRef.current?.update({ connectionMode: mode });
+          loggerRef.current?.info('net', 'transport_mode_changed', { mode });
+        },
+        onStatusChange: (status) => {
+          setTransportStatus(status);
+          loggerRef.current?.info('net', 'transport_status_changed', { status });
+          if (status === 'reconnecting') {
+            if (!isHost) {
+              needsResyncRef.current = true;
+            }
+            telemetryRef.current?.recordDisconnect();
+          }
+        },
+        onPeerOpen: (peerId) => {
+          setConnectedPeerCount(transport.getConnectedPeerCount());
+          loggerRef.current?.info('net', 'peer_channel_opened', {
+            connectedPeers: transport.getConnectedPeerCount(),
+          });
+          if (!isHost) {
+            transport.sendJoinRequest(myId, config.playerName);
+          } else {
+            const cur = stateRef.current;
+            const playerId = peerToPlayerRef.current.get(peerId) ?? peerId;
+            if (cur) {
+              const target = cur.players.find((p) => p.id === playerId);
+              if (target) {
+                if (!target.isConnected) {
+                  const res = reduceGame(
+                    cur,
+                    { type: 'SET_PLAYER_CONNECTED', playerId, isConnected: true },
+                    { now: Date.now() }
+                  );
+                  if (res.ok) {
+                    stateRef.current = res.state;
+                    setGameState(res.state);
+                    broadcastHostState(res.state);
+                    return;
+                  }
+                }
+                broadcastHostState(cur, peerId);
+              }
+            }
+          }
+        },
+        onPeerClose: (peerId) => {
+          setConnectedPeerCount(transport.getConnectedPeerCount());
+          if (!isHost) return;
+          const cur = stateRef.current;
+          const playerId = peerToPlayerRef.current.get(peerId) ?? peerId;
+          if (!cur || transport.isPeerConnected(peerId)) return;
+          const target = cur.players.find((p) => p.id === playerId);
+          if (target && target.isConnected) {
             const res = reduceGame(
               cur,
-              { type: 'ADD_PLAYER', id: pkt.playerId, name: pkt.playerName },
+              { type: 'SET_PLAYER_CONNECTED', playerId, isConnected: false },
               { now: Date.now() }
             );
             if (res.ok) {
-              loggerRef.current?.info('net', 'guest_joined', {
-                playerCount: res.state.players.length,
+              loggerRef.current?.info('net', 'peer_disconnected_proxy_enabled', {
+                connectedPeers: transport.getConnectedPeerCount(),
               });
               stateRef.current = res.state;
               setGameState(res.state);
               broadcastHostState(res.state);
             }
-          } else if (pkt.type === 'action_intent') {
-            const pl = cur.players[pkt.playerIndex];
-            if (pl) {
+          }
+        },
+        onReconnectComplete: (durationMs) => {
+          telemetryRef.current?.recordReconnect(durationMs);
+          loggerRef.current?.info('net', 'transport_reconnected', {
+            durationMs: Math.round(durationMs),
+          });
+        },
+        onPacketDecodeError: (byteLength) => {
+          loggerRef.current?.warn('net', 'packet_decode_failed', { byteLength });
+        },
+        onRttUpdate: (rttMs) => telemetryRef.current?.recordRtt(rttMs),
+        onPacket: (pkt, byteLength, fromPeerId) => {
+          const cur = stateRef.current;
+          if (isHost && cur) {
+            if (pkt.type === 'join_req') {
+              if (fromPeerId && fromPeerId !== 'local-bc') {
+                peerToPlayerRef.current.set(fromPeerId, pkt.playerId);
+              }
+              const existingPlayer = cur.players.find((p) => p.id === pkt.playerId);
+              if (existingPlayer) {
+                loggerRef.current?.info('net', 'guest_rejoined', {
+                  playerCount: cur.players.length,
+                });
+                if (!existingPlayer.isConnected) {
+                  const res = reduceGame(
+                    cur,
+                    { type: 'SET_PLAYER_CONNECTED', playerId: existingPlayer.id, isConnected: true },
+                    { now: Date.now() }
+                  );
+                  if (res.ok) {
+                    stateRef.current = res.state;
+                    setGameState(res.state);
+                    broadcastHostState(res.state);
+                    return;
+                  }
+                }
+                broadcastHostState(cur, fromPeerId);
+                return;
+              }
               const res = reduceGame(
                 cur,
-                {
-                  type: 'PLAYER_ACTION',
-                  intent: {
-                    playerId: pl.id,
-                    action: pkt.action,
-                    amount: pkt.amount > 0 ? pkt.amount : undefined,
-                  },
-                },
+                { type: 'ADD_PLAYER', id: pkt.playerId, name: pkt.playerName, isConnected: true },
                 { now: Date.now() }
               );
               if (res.ok) {
-                telemetryRef.current?.recordAction(pkt.action, byteLength);
+                loggerRef.current?.info('net', 'guest_joined', {
+                  playerCount: res.state.players.length,
+                });
                 stateRef.current = res.state;
                 setGameState(res.state);
                 broadcastHostState(res.state);
-              } else {
-                telemetryRef.current?.recordRejectedCommand('PLAYER_ACTION', res.error.code);
-                loggerRef.current?.warn('net', 'remote_action_rejected', {
-                  action: pkt.action,
-                  errorCode: res.error.code,
-                });
+              }
+            } else if (pkt.type === 'action_intent') {
+              const pl = cur.players[pkt.playerIndex];
+              if (pl) {
+                const res = reduceGame(
+                  cur,
+                  {
+                    type: 'PLAYER_ACTION',
+                    intent: {
+                      playerId: pl.id,
+                      action: pkt.action,
+                      amount: pkt.amount > 0 ? pkt.amount : undefined,
+                    },
+                  },
+                  { now: Date.now() }
+                );
+                if (res.ok) {
+                  telemetryRef.current?.recordAction(pkt.action, byteLength);
+                  stateRef.current = res.state;
+                  setGameState(res.state);
+                  broadcastHostState(res.state);
+                } else {
+                  telemetryRef.current?.recordRejectedCommand('PLAYER_ACTION', res.error.code);
+                  loggerRef.current?.warn('net', 'remote_action_rejected', {
+                    action: pkt.action,
+                    errorCode: res.error.code,
+                  });
+                }
+              }
+            } else if (pkt.type === 'chip_hover') {
+              const pl = cur.players[pkt.playerIndex];
+              if (pl) {
+                const next: GameState = {
+                  ...cur,
+                  players: cur.players.map((p) =>
+                    p.id === pl.id ? { ...p, hoveringChips: pkt.amount } : p
+                  ),
+                };
+                stateRef.current = next;
+                setGameState(next);
               }
             }
-          } else if (pkt.type === 'chip_hover') {
-            const pl = cur.players[pkt.playerIndex];
-            if (pl) {
-              const next: GameState = {
-                ...cur,
-                players: cur.players.map((p) =>
-                  p.id === pl.id ? { ...p, hoveringChips: pkt.amount } : p
-                ),
-              };
-              stateRef.current = next;
-              setGameState(next);
+          } else if (!isHost && pkt.type === 'snapshot_sync') {
+            const parsed = parseGameSnapshot(pkt.json);
+            if (!parsed) {
+              loggerRef.current?.warn('net', 'snapshot_parse_failed', { byteLength });
+              return;
             }
+            const allowSameVersionResync = needsResyncRef.current;
+            if (
+              cur &&
+              cur.roomCode === parsed.roomCode &&
+              (allowSameVersionResync
+                ? parsed.stateVersion < cur.stateVersion
+                : parsed.stateVersion <= cur.stateVersion)
+            ) {
+              loggerRef.current?.debug('net', 'stale_snapshot_ignored', {
+                incomingVersion: parsed.stateVersion,
+                currentVersion: cur.stateVersion,
+              });
+              return;
+            }
+            needsResyncRef.current = false;
+            // Preserve guest's own display preferences across snapshots
+            const mergedSettings: TableSettings = cur
+              ? {
+                  ...parsed.settings,
+                  displayInBB: cur.settings.displayInBB,
+                  showAllStacks: cur.settings.showAllStacks,
+                  themeId: cur.settings.themeId,
+                  chipSkinId: cur.settings.chipSkinId,
+                  tableSkinId: cur.settings.tableSkinId,
+                }
+              : parsed.settings;
+            const synced: GameState = { ...parsed, settings: mergedSettings, undoStack: [] };
+            stateRef.current = synced;
+            setGameState(synced);
           }
-        } else if (!isHost && pkt.type === 'snapshot_sync') {
-          const parsed = parseGameSnapshot(pkt.json);
-          if (!parsed) {
-            loggerRef.current?.warn('net', 'snapshot_parse_failed', { byteLength });
-            return;
-          }
-          if (
-            cur &&
-            cur.roomCode === parsed.roomCode &&
-            parsed.stateVersion <= cur.stateVersion
-          ) {
-            loggerRef.current?.debug('net', 'stale_snapshot_ignored', {
-              incomingVersion: parsed.stateVersion,
-              currentVersion: cur.stateVersion,
-            });
-            return;
-          }
-          // Preserve guest's own display preferences across snapshots
-          const mergedSettings: TableSettings = cur
-            ? {
-                ...parsed.settings,
-                displayInBB: cur.settings.displayInBB,
-                showAllStacks: cur.settings.showAllStacks,
-                themeId: cur.settings.themeId,
-                chipSkinId: cur.settings.chipSkinId,
-                tableSkinId: cur.settings.tableSkinId,
-              }
-            : parsed.settings;
-          const synced: GameState = { ...parsed, settings: mergedSettings, undoStack: [] };
-          stateRef.current = synced;
-          setGameState(synced);
-        }
+        },
       },
-    });
+      myId
+    );
 
-    transport.connectLocalChannel();
     transportRef.current = transport;
 
     if (isHost) {
@@ -423,17 +551,20 @@ export function App() {
           stateVersion: parsed.stateVersion,
           handNumber: parsed.handNumber,
         });
-        const restored: GameState = { ...parsed, undoStack: [] };
+        const restored: GameState = {
+          ...parsed,
+          players: parsed.players.map((p) => ({
+            ...p,
+            isConnected: p.id === myId ? true : false,
+          })),
+          undoStack: [],
+        };
         stateRef.current = restored;
         setGameState(restored);
-        broadcastHostState(restored);
       } else {
         const initial = createInitialGameState(
           config.roomCode,
-          [
-            { id: myId, name: config.playerName, isHost: true, stack: config.initialStack },
-            { id: 'seat-2', name: 'Player 2', stack: config.initialStack },
-          ],
+          [{ id: myId, name: config.playerName, isHost: true, stack: config.initialStack }],
           {
             initialStack: config.initialStack,
             smallBlind: config.smallBlind,
@@ -442,19 +573,28 @@ export function App() {
         );
         stateRef.current = initial;
         setGameState(initial);
-        broadcastHostState(initial);
+      }
+      await transport.connect();
+      if (stateRef.current) {
+        broadcastHostState(stateRef.current);
       }
     } else {
-      const placeholder = createInitialGameState(config.roomCode, [
-        { id: myId, name: config.playerName, stack: config.initialStack },
-      ]);
+      const placeholder: GameState = {
+        ...createInitialGameState(config.roomCode, [
+          { id: myId, name: config.playerName, stack: config.initialStack },
+        ]),
+        stateVersion: 0,
+      };
       stateRef.current = placeholder;
       setGameState(placeholder);
-      transport.sendJoinRequest(myId, config.playerName);
+      await transport.connect();
+      if (transport.getTransportMode() === 'broadcast-local') {
+        transport.sendJoinRequest(myId, config.playerName);
+      }
     }
   };
 
-  // Visibility wake lock listener + non-blocking background/pagehide telemetry flush
+  // Visibility wake lock listener + iOS Safari / network reconnect + non-blocking telemetry flush
   useEffect(() => {
     const detachVis = wakeLockRef.current?.attachVisibilityListener((acquired) => {
       setWakeLockActive(acquired);
@@ -464,11 +604,37 @@ export function App() {
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
         telemetryRef.current?.flush('background');
+      } else if (document.visibilityState === 'visible') {
+        transportRef.current?.handleNetworkResume();
       }
+    };
+    const onOnline = () => {
+      loggerRef.current?.info('net', 'browser_online_resumed');
+      transportRef.current?.handleNetworkResume();
     };
     const onUnload = () => telemetryRef.current?.flush('pagehide');
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', onOnline);
     window.addEventListener('pagehide', onUnload);
+
+    // Expose PII-free network diagnostics API for automated emulator & E2E verification
+    const win = window as unknown as {
+      __chipGlideNet?: {
+        getTransportStats: () => Promise<unknown>;
+        getTelemetry: () => unknown;
+        simulateDrop: () => void;
+        triggerResume: () => void;
+      };
+    };
+    win.__chipGlideNet = {
+      getTransportStats: () =>
+        transportRef.current
+          ? transportRef.current.getConnectionStats()
+          : Promise.resolve(null),
+      getTelemetry: () => telemetryRef.current?.getSnapshot() ?? null,
+      simulateDrop: () => transportRef.current?.forceDropPeersForRecoveryTest(),
+      triggerResume: () => transportRef.current?.handleNetworkResume(),
+    };
 
     // Support direct ?mode=demo entry from Product HP CTA (one-time)
     const params = new URLSearchParams(window.location.search);
@@ -488,7 +654,9 @@ export function App() {
     return () => {
       detachVis?.();
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', onOnline);
       window.removeEventListener('pagehide', onUnload);
+      delete win.__chipGlideNet;
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
       void wakeLockRef.current?.release();
       transportRef.current?.destroy();
@@ -562,12 +730,24 @@ export function App() {
         return;
       }
 
+      if (activeSession.mode === 'host') {
+        const control = resolveActingControl(cur, localPlayerId, 'host');
+        if (control.actingPlayerId !== playerId) {
+          loggerRef.current?.warn('engine', 'host_action_blocked_connected_guest', {
+            action,
+          });
+          telemetryRef.current?.recordRejectedCommand('PLAYER_ACTION', 'NOT_ACTIVE_PLAYER');
+          showToast('接続中のプレイヤーのターンは本人の端末から操作します');
+          return;
+        }
+      }
+
       dispatchCommand({
         type: 'PLAYER_ACTION',
         intent: { playerId, action, amount },
       });
     },
-    [dispatchCommand]
+    [dispatchCommand, localPlayerId, showToast]
   );
 
   const handleHoverStaging = useCallback(
@@ -575,7 +755,11 @@ export function App() {
       const cur = stateRef.current;
       const activeSession = sessionRef.current;
       if (!cur || !activeSession || activeSession.mode === 'demo') return;
-      const idx = cur.players.findIndex((p) => p.id === localPlayerId);
+      const targetId =
+        activeSession.mode === 'host'
+          ? (resolveActingControl(cur, localPlayerId, 'host').actingPlayerId ?? localPlayerId)
+          : localPlayerId;
+      const idx = cur.players.findIndex((p) => p.id === targetId);
       if (idx >= 0) {
         transportRef.current?.sendChipHover(idx, amount);
       }
@@ -593,11 +777,18 @@ export function App() {
     }
     telemetryRef.current?.flush('game_end');
     telemetryRef.current?.reset();
+    peerToPlayerRef.current.clear();
+    pendingGuestTransportRef.current?.destroy();
+    pendingGuestTransportRef.current = null;
     transportRef.current?.destroy();
     transportRef.current = null;
     void wakeLockRef.current?.release();
     setWakeLockActive(false);
+    setTransportStatus('disconnected');
+    setTransportMode('demo');
+    setConnectedPeerCount(0);
     setDrawerOpen(false);
+    setOfflineQrOpen(false);
     setDevOpen(false);
     setAutoOpponents(true);
     setToastMessage(null);
@@ -606,6 +797,166 @@ export function App() {
     setSession(null);
     setGameState(null);
   }, []);
+
+  const handleCreateOfflineOffer = useCallback(async (): Promise<{
+    peerId: string;
+    token: string;
+  }> => {
+    const transport = transportRef.current;
+    if (!transport) {
+      throw new Error('通信の準備ができていません');
+    }
+    const peerId = `offline-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    const token = await transport.createWebRTCOffer(peerId);
+    loggerRef.current?.info('net', 'offline_qr_offer_created');
+    return { peerId, token };
+  }, []);
+
+  const handleCompleteOfflineAnswer = useCallback(
+    async (peerId: string, answerToken: string): Promise<void> => {
+      const transport = transportRef.current;
+      if (!transport) {
+        throw new Error('通信の準備ができていません');
+      }
+      await transport.completeWebRTCAnswer(peerId, answerToken);
+      loggerRef.current?.info('net', 'offline_qr_answer_applied');
+    },
+    []
+  );
+
+  const handleCancelGuestOfflineOffer = useCallback(() => {
+    if (pendingGuestTransportRef.current && pendingGuestTransportRef.current !== transportRef.current) {
+      pendingGuestTransportRef.current.destroy();
+    }
+    pendingGuestTransportRef.current = null;
+  }, []);
+
+  const handleGuestAcceptOfflineOffer = useCallback(
+    async (offerToken: string, guestName: string): Promise<string> => {
+      const decoded = await decodeSdpToken(offerToken);
+      if (decoded.type !== 'offer') {
+        throw new Error('ホストの招待コードではありません');
+      }
+      const roomCode = decoded.roomCode ?? 'OFFL';
+      const cleanName = guestName.trim() || 'Guest';
+
+      soundRef.current?.unlock();
+      const locked = await wakeLockRef.current!.acquire();
+      setWakeLockActive(locked);
+
+      const myId = getOrCreateGuestPeerId(roomCode);
+      const guestConfig: LobbyStartConfig = {
+        mode: 'guest',
+        playerName: cleanName,
+        roomCode,
+        initialStack: 2000,
+        smallBlind: 10,
+        bigBlind: 20,
+        pairingMethod: 'offline-qr',
+      };
+
+      pendingGuestTransportRef.current?.destroy();
+      const transport = new StarP2PTransport(
+        roomCode,
+        false,
+        {
+          onTransportModeChange: (mode) => {
+            setTransportMode(mode);
+            telemetryRef.current?.update({ connectionMode: mode });
+            loggerRef.current?.info('net', 'transport_mode_changed', { mode });
+          },
+          onStatusChange: (status) => {
+            setTransportStatus(status);
+            loggerRef.current?.info('net', 'transport_status_changed', { status });
+            if (status === 'reconnecting') {
+              needsResyncRef.current = true;
+              telemetryRef.current?.recordDisconnect();
+            }
+          },
+          onPeerOpen: () => {
+            setConnectedPeerCount(transport.getConnectedPeerCount());
+            transportRef.current = transport;
+            pendingGuestTransportRef.current = null;
+            telemetryRef.current?.reset();
+            telemetryRef.current?.update({
+              connectionMode: 'webrtc-p2p',
+              pairingMethod: 'offline-qr',
+              wakeLockActive: locked,
+            });
+            loggerRef.current?.info('net', 'offline_qr_guest_connected');
+            setLocalPlayerId(myId);
+            needsResyncRef.current = true;
+            setSession(guestConfig);
+            sessionRef.current = guestConfig;
+            if (!stateRef.current) {
+              const placeholder: GameState = {
+                ...createInitialGameState(roomCode, [{ id: myId, name: cleanName, stack: 2000 }]),
+                stateVersion: 0,
+              };
+              stateRef.current = placeholder;
+              setGameState(placeholder);
+            }
+            transport.sendJoinRequest(myId, cleanName);
+          },
+          onPeerClose: () => {
+            setConnectedPeerCount(transport.getConnectedPeerCount());
+          },
+          onReconnectComplete: (durationMs) => {
+            telemetryRef.current?.recordReconnect(durationMs);
+          },
+          onPacketDecodeError: (byteLength) => {
+            loggerRef.current?.warn('net', 'packet_decode_failed', { byteLength });
+          },
+          onRttUpdate: (rttMs) => telemetryRef.current?.recordRtt(rttMs),
+          onPacket: (pkt, byteLength) => {
+            if (pkt.type !== 'snapshot_sync') return;
+            const parsed = parseGameSnapshot(pkt.json);
+            if (!parsed) {
+              loggerRef.current?.warn('net', 'snapshot_parse_failed', { byteLength });
+              return;
+            }
+            const cur = stateRef.current;
+            const allowSameVersionResync = needsResyncRef.current;
+            if (
+              cur &&
+              cur.roomCode === parsed.roomCode &&
+              (allowSameVersionResync
+                ? parsed.stateVersion < cur.stateVersion
+                : parsed.stateVersion <= cur.stateVersion)
+            ) {
+              return;
+            }
+            needsResyncRef.current = false;
+            const mergedSettings: TableSettings = cur
+              ? {
+                  ...parsed.settings,
+                  displayInBB: cur.settings.displayInBB,
+                  showAllStacks: cur.settings.showAllStacks,
+                  themeId: cur.settings.themeId,
+                  chipSkinId: cur.settings.chipSkinId,
+                  tableSkinId: cur.settings.tableSkinId,
+                }
+              : parsed.settings;
+            const synced: GameState = { ...parsed, settings: mergedSettings, undoStack: [] };
+            stateRef.current = synced;
+            setGameState(synced);
+          },
+        },
+        myId,
+        {
+          signalingUrl: null,
+          rtdbBaseUrl: null,
+          disableLocalBroadcast: true,
+        }
+      );
+
+      pendingGuestTransportRef.current = transport;
+      const answerToken = await transport.acceptWebRTCOffer('host-1', offerToken);
+      loggerRef.current?.info('net', 'offline_qr_answer_created');
+      return answerToken;
+    },
+    []
+  );
 
   const openDrawer = useCallback((focus: DrawerSectionFocus = 'top') => {
     setDrawerFocus(focus);
@@ -622,6 +973,8 @@ export function App() {
       <Lobby
         onStart={(cfg) => void handleStartSession(cfg)}
         onSonicPairingResult={handleSonicPairingResult}
+        onAcceptOfflineOffer={handleGuestAcceptOfflineOffer}
+        onCancelOfflineOffer={handleCancelGuestOfflineOffer}
       />
     );
   }
@@ -698,10 +1051,14 @@ export function App() {
     <>
       <TableView
         state={gameState}
+        sessionMode={session.mode}
         localPlayerId={localPlayerId}
         isHostAuthority={isHostAuthority}
         sound={soundRef.current!}
         wakeLockActive={wakeLockActive}
+        transportStatus={transportStatus}
+        transportMode={transportMode}
+        connectedPeerCount={connectedPeerCount}
         toastMessage={toastMessage}
         onAction={handleAction}
         onHoverStaging={handleHoverStaging}
@@ -723,6 +1080,7 @@ export function App() {
           )
         }
         onOpenDrawer={(focus) => openDrawer(focus)}
+        onOpenOfflineQr={session.mode === 'host' ? () => setOfflineQrOpen(true) : undefined}
         onToggleDev={() => setDevOpen((v) => !v)}
         onRenderPerfSample={handleRenderPerfSample}
         onWebGLContextLost={handleWebGLContextLost}
@@ -773,9 +1131,27 @@ export function App() {
           sound.playSkinPreview();
         }}
         onSonicPairingResult={handleSonicPairingResult}
+        onOpenOfflineQr={
+          session.mode === 'host'
+            ? () => {
+                setDrawerOpen(false);
+                setOfflineQrOpen(true);
+              }
+            : undefined
+        }
         onBuildDiagnosticJson={buildDiagnosticJson}
         onLeaveRoom={() => handleLeaveRoom(true)}
       />
+
+      {session.mode === 'host' && (
+        <OfflineQrPairingSheet
+          mode="host"
+          open={offlineQrOpen}
+          onClose={() => setOfflineQrOpen(false)}
+          onCreateOffer={handleCreateOfflineOffer}
+          onCompleteAnswer={handleCompleteOfflineAnswer}
+        />
+      )}
     </>
   );
 }

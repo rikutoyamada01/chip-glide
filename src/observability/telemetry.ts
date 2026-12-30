@@ -12,7 +12,13 @@ import {
 } from './policy';
 
 export type ConnectionMode = 'demo' | 'broadcast-local' | 'webrtc-p2p';
-export type PairingMethod = 'demo' | 'code' | 'sonic-chime' | 'sonic-ultrasound';
+export type PairingMethod =
+  | 'demo'
+  | 'code'
+  | 'qr'
+  | 'offline-qr'
+  | 'sonic-chime'
+  | 'sonic-ultrasound';
 export type FlushReason = 'hand_end' | 'game_end' | 'background' | 'pagehide' | 'manual';
 
 export interface SessionMetrics {

@@ -125,7 +125,8 @@ export type GameCommand =
       applyImmediately?: boolean;
     }
   | { type: 'CANCEL_PENDING_BLINDS' }
-  | { type: 'ADD_PLAYER'; id: string; name: string; stack?: number }
+  | { type: 'ADD_PLAYER'; id: string; name: string; stack?: number; isConnected?: boolean }
+  | { type: 'SET_PLAYER_CONNECTED'; playerId: string; isConnected: boolean }
   | { type: 'REMOVE_PLAYER'; playerId: string }
   | { type: 'TOGGLE_SIT_OUT'; playerId: string }
   | { type: 'REBUY_PLAYER'; playerId: string; amount: number }
@@ -204,4 +205,12 @@ export interface ValidActionInfo {
   canAllIn: boolean;
   allInAmount: number;
   isRaiseLocked: boolean;
+}
+
+export type SessionMode = 'demo' | 'host' | 'guest';
+
+export interface ActingControlState {
+  actingPlayerId: string | null;
+  isProxyTurn: boolean;
+  actingPlayer: Player | null;
 }

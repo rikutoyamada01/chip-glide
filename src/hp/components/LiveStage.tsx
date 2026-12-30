@@ -48,7 +48,7 @@ export function LiveStage() {
         <Tabs
           value={activeSceneId}
           onValueChange={setActiveSceneId}
-          className="hp-card-subtle mt-10 grid overflow-hidden rounded-2xl border border-border bg-surface lg:grid-cols-12"
+          className="hp-card-subtle mt-10 grid rounded-lg border border-border bg-surface lg:grid-cols-12"
         >
           {/* Left column: Radix Tabs + plain-language explanation */}
           <div className="flex flex-col justify-between border-b border-border p-5 sm:p-8 lg:col-span-6 lg:border-b-0 lg:border-r">
@@ -160,7 +160,7 @@ export function LiveStage() {
           </div>
 
           {/* Right column: Clean studio stage framing the real dark-green 3D app */}
-          <figure className="m-0 flex flex-col items-center justify-center bg-surface-subtle px-6 py-10 sm:px-10 sm:py-14 lg:col-span-6">
+          <figure className="m-0 flex flex-col items-center justify-center rounded-b-[7px] bg-surface-subtle px-6 py-10 sm:px-10 sm:py-14 lg:col-span-6 lg:rounded-b-none lg:rounded-r-[7px]">
             <div className="w-full max-w-[274px] sm:max-w-[290px]">
               <DeviceFrame>
                 <AnimatePresence mode="wait" initial={false}>

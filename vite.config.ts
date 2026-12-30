@@ -3,11 +3,12 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { chipGlideSignalingPlugin } from './scripts/signalingPlugin';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig({
-  plugins: [tailwindcss(), react()],
+  plugins: [tailwindcss(), react(), chipGlideSignalingPlugin()],
   // Relative base supports GitHub Pages subpath (/chip-glide/) and root hosting (Firebase/Cloudflare)
   base: './',
   build: {
