@@ -20,6 +20,11 @@ import { buildInviteUrl } from '../net/sdpCodec';
 import type { ConnectionMode } from '../observability';
 import { HandRankingsSheet } from './HandRankingsSheet';
 import type { DrawerSectionFocus } from './HostDrawer';
+import {
+  computeLeverGeometry,
+  LEVER_METRICS,
+  resolveSnapPillPositions,
+} from './leverGeometry';
 import { QrCodeSvg } from './QrCodeSvg';
 
 interface TableViewProps {
@@ -52,8 +57,6 @@ interface TableViewProps {
 }
 
 type GestureMode = 'none' | 'cancel' | 'base' | 'raise' | 'allin' | 'fold';
-
-const TRACK_HEIGHT_PX = 152;
 
 function getSeatPos(idx: number, total: number): { left: string; top: string; x3d: number; z3d: number } {
   if (total === 1) return { left: '50%', top: '13%', x3d: 0, z3d: -1.4 };
@@ -109,6 +112,8 @@ export function TableView({
   onWasmInitResult,
 }: TableViewProps) {
   const tableShellRef = useRef<HTMLDivElement | null>(null);
+  const potBoardRef = useRef<HTMLButtonElement | null>(null);
+  const bottomBarRef = useRef<HTMLElement | null>(null);
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const table3dRef = useRef<PokerTable3D | null>(null);
 
@@ -116,6 +121,7 @@ export function TableView({
   const [raisePanelOpen, setRaisePanelOpen] = useState(false);
   const [gestureActive, setGestureActive] = useState(false);
   const [gestureOrigin, setGestureOrigin] = useState<{ x: number; y: number } | null>(null);
+  const [leverTrackHeight, setLeverTrackHeight] = useState<number>(LEVER_METRICS.IDEAL_TRACK_HEIGHT);
   const [leverOffset, setLeverOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   /** Continuous finger pull vector for organic slime oozing into left/bottom/up passages */
   const [slimeVec, setSlimeVec] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -223,39 +229,23 @@ export function TableView({
   };
 
   const snapTargets = useMemo(() => {
-    const list: { label: string; amount: number; pos: number; labelBottomPx: number }[] = [];
+    const raw: { label: string; amount: number; pos: number }[] = [];
     if (halfPotAdd > minRaiseAdd && halfPotAdd < maxAdd) {
-      const pos = amountToPos(halfPotAdd);
-      list.push({
-        label: '1/2 Pot',
-        amount: halfPotAdd,
-        pos,
-        labelBottomPx: Math.max(12, Math.min(TRACK_HEIGHT_PX - 12, pos * TRACK_HEIGHT_PX)),
-      });
+      raw.push({ label: '1/2 Pot', amount: halfPotAdd, pos: amountToPos(halfPotAdd) });
     }
     if (potRaiseAdd > minRaiseAdd && potRaiseAdd < maxAdd && potRaiseAdd !== halfPotAdd) {
-      const pos = amountToPos(potRaiseAdd);
-      list.push({
-        label: 'Pot',
-        amount: potRaiseAdd,
-        pos,
-        labelBottomPx: Math.max(12, Math.min(TRACK_HEIGHT_PX - 12, pos * TRACK_HEIGHT_PX)),
-      });
+      raw.push({ label: 'Pot', amount: potRaiseAdd, pos: amountToPos(potRaiseAdd) });
     }
-    // Enforce minimum 28px vertical spacing between adjacent snap pills so labels never overlap
-    const MIN_LABEL_GAP_PX = 28;
-    for (let i = 1; i < list.length; i++) {
-      const prev = list[i - 1];
-      if (list[i].labelBottomPx - prev.labelBottomPx < MIN_LABEL_GAP_PX) {
-        list[i].labelBottomPx = Math.min(
-          TRACK_HEIGHT_PX - 12,
-          prev.labelBottomPx + MIN_LABEL_GAP_PX
-        );
-      }
-    }
-    return list;
+    const labelBottoms = resolveSnapPillPositions(
+      raw.map((r) => r.pos),
+      leverTrackHeight
+    );
+    return raw.map((r, i) => ({
+      ...r,
+      labelBottomPx: labelBottoms[i],
+    }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [halfPotAdd, potRaiseAdd, minRaiseAdd, maxAdd]);
+  }, [halfPotAdd, potRaiseAdd, minRaiseAdd, maxAdd, leverTrackHeight]);
 
   const posToAmountWithSnap = (pos: number): { amount: number; snap: string | null } => {
     const clamped = Math.max(0, Math.min(1, pos));
@@ -588,25 +578,34 @@ export function TableView({
   };
 
   /**
-   * Computes a clamped screen origin inside the chip-pile region so:
-   * - Top ALL IN cap NEVER overlaps the Center POT display (at ~37% height)
-   * - Left (Fold), Bottom (Cancel), and Right Pot labels never clip offscreen
+   * Mathematically computes the shift-lever origin and vertical track height from live DOM
+   * bounds of `.center-pot-board` and `.bottom-assist-bar` so ALL IN, Cancel, Fold, and
+   * snap pills are guaranteed never to overlap on any responsive viewport size.
    */
-  const computeSafeOrigin = (clientX: number, clientY: number): { x: number; y: number } => {
-    const rect = tableShellRef.current?.getBoundingClientRect();
-    const w = rect?.width || window.innerWidth || 390;
-    const h = rect?.height || window.innerHeight || 844;
-    const localX = rect ? clientX - rect.left : clientX;
-    const localY = rect ? clientY - rect.top : clientY;
-    const potSafeBottomY = h * 0.44 + TRACK_HEIGHT_PX + 48;
-    const minY = Math.max(h * 0.68, potSafeBottomY);
-    const maxY = h - 108;
-    const minX = Math.max(150, Math.round(w * 0.43));
-    const maxX = Math.max(minX, Math.min(w - 134, Math.round(w * 0.68)));
-    return {
-      x: Math.max(minX, Math.min(maxX, localX)),
-      y: Math.max(minY, Math.min(maxY, localY)),
-    };
+  const solveLeverGeometry = (clientX: number, clientY: number) => {
+    const shellRect = tableShellRef.current?.getBoundingClientRect();
+    const w = shellRect?.width || window.innerWidth || 390;
+    const h = shellRect?.height || window.innerHeight || 844;
+    const shellLeft = shellRect?.left ?? 0;
+    const shellTop = shellRect?.top ?? 0;
+
+    const potRect = potBoardRef.current?.getBoundingClientRect();
+    // Account for up to +10px bottom expansion when .center-pot-board morphs into 2-column live readout
+    const potBoardBottomY = potRect
+      ? potRect.bottom - shellTop + (previewVisible ? 0 : 10)
+      : h * 0.45;
+
+    const barRect = bottomBarRef.current?.getBoundingClientRect();
+    const bottomBarTopY = barRect ? barRect.top - shellTop : h - 56;
+
+    return computeLeverGeometry({
+      shellWidth: w,
+      shellHeight: h,
+      potBoardBottomY,
+      bottomBarTopY,
+      pointerX: clientX - shellLeft,
+      pointerY: clientY - shellTop,
+    });
   };
 
   // Direct 3D Chip-Pile Pointer Interaction (Shift-Lever Raise + Idle Chip Shuffle!)
@@ -623,9 +622,11 @@ export function TableView({
     pointerStartRef.current = startPos;
 
     holdTimerRef.current = window.setTimeout(() => {
+      const geom = solveLeverGeometry(startPos.x, startPos.y);
       setRaisePanelOpen(false);
       setGestureActive(true);
-      setGestureOrigin(computeSafeOrigin(startPos.x, startPos.y));
+      setLeverTrackHeight(geom.trackHeight);
+      setGestureOrigin({ x: geom.originX, y: geom.originY });
       setLeverOffset({ x: 0, y: 0 });
       setSlimeVec({ x: 0, y: 0 });
       setGestureMode('base');
@@ -640,14 +641,18 @@ export function TableView({
     const dy = e.clientY - pointerStartRef.current.y;
     const dist = Math.hypot(dx, dy);
 
+    let activeTrackHeight = leverTrackHeight;
     if (!gestureActive && dist > 14) {
       if (holdTimerRef.current !== null) {
         window.clearTimeout(holdTimerRef.current);
         holdTimerRef.current = null;
       }
+      const geom = solveLeverGeometry(pointerStartRef.current.x, pointerStartRef.current.y);
+      activeTrackHeight = geom.trackHeight;
       setRaisePanelOpen(false);
       setGestureActive(true);
-      setGestureOrigin(computeSafeOrigin(pointerStartRef.current.x, pointerStartRef.current.y));
+      setLeverTrackHeight(geom.trackHeight);
+      setGestureOrigin({ x: geom.originX, y: geom.originY });
     }
     if (!gestureActive && dist <= 14) return;
 
@@ -703,11 +708,11 @@ export function TableView({
       setSnappedLabel(null);
       return;
     }
-    const pos = Math.max(0, Math.min(1, (rawUp - 24) / TRACK_HEIGHT_PX));
+    const pos = Math.max(0, Math.min(1, (rawUp - 24) / activeTrackHeight));
     const { amount, snap } = posToAmountWithSnap(pos);
     const snappedPos = amountToPos(amount);
     const isTopAllIn = amount >= maxAdd;
-    const targetY = isTopAllIn ? -(TRACK_HEIGHT_PX + 44) : -(26 + snappedPos * TRACK_HEIGHT_PX);
+    const targetY = isTopAllIn ? -(activeTrackHeight + 44) : -(26 + snappedPos * activeTrackHeight);
     setLeverOffset({ x: 0, y: targetY });
     setSlimeVec({ x: 0, y: targetY });
     applySelectedAmount(amount, snap);
@@ -1063,6 +1068,7 @@ export function TableView({
       {/* Center POT Board -> Fixed-position HUD that smoothly morphs into 2 columns during Glide/Raise! */}
       {!(state.street === 'idle' && isHostAuthority && state.players.length < 2) && (
         <button
+          ref={potBoardRef}
           type="button"
           className={`center-pot-board ${previewVisible ? `is-expanded mode-${gestureMode}` : ''}`}
           onClick={() => {
@@ -1158,9 +1164,6 @@ export function TableView({
       {/* SLIME-METABALL MORPHING SHIFT-LEVER UI:
           Inline SVG Gooey filter makes liquid slime ooze through the left/bottom/top passages
           and morph seamlessly between Call Circle <-> Fold Circle <-> Cancel Capsule <-> Raise Bar <-> ALL IN Dome! */}
-      {isMyTurn && gestureActive && gestureOrigin && (
-        <div className="lever-backdrop" aria-hidden="true" />
-      )}
       {isMyTurn && gestureActive && gestureOrigin && (() => {
         const slimeFill =
           gestureMode === 'fold' || gestureMode === 'allin'
@@ -1176,7 +1179,7 @@ export function TableView({
         const cy = 230;
         const leftOoze = slimeVec.x < -2 ? Math.min(78, -slimeVec.x) : 0;
         const bottomOoze = slimeVec.y > 2 ? Math.min(66, slimeVec.y) : 0;
-        const upOoze = slimeVec.y < -2 ? Math.min(TRACK_HEIGHT_PX + 44, -slimeVec.y) : 0;
+        const upOoze = slimeVec.y < -2 ? Math.min(leverTrackHeight + 44, -slimeVec.y) : 0;
 
         return (
           <div
@@ -1187,12 +1190,12 @@ export function TableView({
             {/* Background Recessed Slots & Passages */}
             <div
               className={`lever-slot-allin ${gestureMode === 'allin' ? 'occupied' : ''}`}
-              style={{ bottom: TRACK_HEIGHT_PX + 24 }}
+              style={{ bottom: leverTrackHeight + 24 }}
             >
               ALL IN
             </div>
 
-            <div className="lever-vtrack" style={{ height: TRACK_HEIGHT_PX }}>
+            <div className="lever-vtrack" style={{ height: leverTrackHeight }}>
               {snapTargets.map((m) => (
                 <div
                   key={`${m.label}-line`}
@@ -1305,15 +1308,15 @@ export function TableView({
                   <>
                     <rect
                       x={cx - 12}
-                      y={cy - Math.min(upOoze, TRACK_HEIGHT_PX + 28)}
+                      y={cy - Math.min(upOoze, leverTrackHeight + 28)}
                       width={24}
-                      height={Math.min(upOoze, TRACK_HEIGHT_PX + 28)}
+                      height={Math.min(upOoze, leverTrackHeight + 28)}
                       rx={12}
                     />
                     {gestureMode === 'allin' ? (
                       <rect
                         x={cx - 58}
-                        y={cy - (TRACK_HEIGHT_PX + 44) - 23}
+                        y={cy - (leverTrackHeight + 44) - 23}
                         width={116}
                         height={46}
                         rx={23}
@@ -1569,6 +1572,7 @@ export function TableView({
       {/* Clean Full-Width Bottom Action Bar (player stack moved to unified middle-left seat plate) */}
       {!raisePanelOpen && state.street !== 'ended' && (
         <footer
+          ref={bottomBarRef}
           className={`bottom-assist-bar ${isMyTurn ? 'my-turn' : ''} ${
             isProxyTurn ? 'is-proxy-turn' : ''
           }`}
