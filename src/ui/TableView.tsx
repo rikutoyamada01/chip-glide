@@ -108,6 +108,7 @@ export function TableView({
   onWebGLContextRestored,
   onWasmInitResult,
 }: TableViewProps) {
+  const tableShellRef = useRef<HTMLDivElement | null>(null);
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const table3dRef = useRef<PokerTable3D | null>(null);
 
@@ -222,12 +223,35 @@ export function TableView({
   };
 
   const snapTargets = useMemo(() => {
-    const list: { label: string; amount: number; pos: number }[] = [];
+    const list: { label: string; amount: number; pos: number; labelBottomPx: number }[] = [];
     if (halfPotAdd > minRaiseAdd && halfPotAdd < maxAdd) {
-      list.push({ label: '1/2 Pot', amount: halfPotAdd, pos: amountToPos(halfPotAdd) });
+      const pos = amountToPos(halfPotAdd);
+      list.push({
+        label: '1/2 Pot',
+        amount: halfPotAdd,
+        pos,
+        labelBottomPx: Math.max(12, Math.min(TRACK_HEIGHT_PX - 12, pos * TRACK_HEIGHT_PX)),
+      });
     }
     if (potRaiseAdd > minRaiseAdd && potRaiseAdd < maxAdd && potRaiseAdd !== halfPotAdd) {
-      list.push({ label: 'Pot', amount: potRaiseAdd, pos: amountToPos(potRaiseAdd) });
+      const pos = amountToPos(potRaiseAdd);
+      list.push({
+        label: 'Pot',
+        amount: potRaiseAdd,
+        pos,
+        labelBottomPx: Math.max(12, Math.min(TRACK_HEIGHT_PX - 12, pos * TRACK_HEIGHT_PX)),
+      });
+    }
+    // Enforce minimum 28px vertical spacing between adjacent snap pills so labels never overlap
+    const MIN_LABEL_GAP_PX = 28;
+    for (let i = 1; i < list.length; i++) {
+      const prev = list[i - 1];
+      if (list[i].labelBottomPx - prev.labelBottomPx < MIN_LABEL_GAP_PX) {
+        list[i].labelBottomPx = Math.min(
+          TRACK_HEIGHT_PX - 12,
+          prev.labelBottomPx + MIN_LABEL_GAP_PX
+        );
+      }
     }
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -568,17 +592,20 @@ export function TableView({
    * - Top ALL IN cap NEVER overlaps the Center POT display (at ~37% height)
    * - Left (Fold), Bottom (Cancel), and Right Pot labels never clip offscreen
    */
-  const computeSafeOrigin = (x: number, y: number): { x: number; y: number } => {
-    const w = window.innerWidth || 390;
-    const h = window.innerHeight || 844;
+  const computeSafeOrigin = (clientX: number, clientY: number): { x: number; y: number } => {
+    const rect = tableShellRef.current?.getBoundingClientRect();
+    const w = rect?.width || window.innerWidth || 390;
+    const h = rect?.height || window.innerHeight || 844;
+    const localX = rect ? clientX - rect.left : clientX;
+    const localY = rect ? clientY - rect.top : clientY;
     const potSafeBottomY = h * 0.44 + TRACK_HEIGHT_PX + 48;
     const minY = Math.max(h * 0.68, potSafeBottomY);
     const maxY = h - 108;
-    const minX = Math.max(168, Math.round(w * 0.43));
+    const minX = Math.max(150, Math.round(w * 0.43));
     const maxX = Math.max(minX, Math.min(w - 134, Math.round(w * 0.68)));
     return {
-      x: Math.max(minX, Math.min(maxX, x)),
-      y: Math.max(minY, Math.min(maxY, y)),
+      x: Math.max(minX, Math.min(maxX, localX)),
+      y: Math.max(minY, Math.min(maxY, localY)),
     };
   };
 
@@ -786,6 +813,7 @@ export function TableView({
 
   return (
     <div
+      ref={tableShellRef}
       className={`table-shell ${gestureMode === 'allin' && previewVisible ? 'allin-charging' : ''} ${
         state.settings.themeId === 'vegas-gold' ? 'theme-vegas' : ''
       }`}
@@ -1130,6 +1158,9 @@ export function TableView({
       {/* SLIME-METABALL MORPHING SHIFT-LEVER UI:
           Inline SVG Gooey filter makes liquid slime ooze through the left/bottom/top passages
           and morph seamlessly between Call Circle <-> Fold Circle <-> Cancel Capsule <-> Raise Bar <-> ALL IN Dome! */}
+      {isMyTurn && gestureActive && gestureOrigin && (
+        <div className="lever-backdrop" aria-hidden="true" />
+      )}
       {isMyTurn && gestureActive && gestureOrigin && (() => {
         const slimeFill =
           gestureMode === 'fold' || gestureMode === 'allin'
@@ -1164,16 +1195,28 @@ export function TableView({
             <div className="lever-vtrack" style={{ height: TRACK_HEIGHT_PX }}>
               {snapTargets.map((m) => (
                 <div
-                  key={m.label}
+                  key={`${m.label}-line`}
                   className={`lever-tick ${snappedLabel === m.label ? 'snapped' : ''}`}
                   style={{ bottom: `${m.pos * 100}%` }}
                 >
                   <span className="lever-tick-line" />
-                  <span className="lever-tick-label tabular">
-                    ← {m.label} {formatChips(m.amount)}
-                  </span>
                 </div>
               ))}
+              {snapTargets.map((m) => {
+                const displayDelta =
+                  callAmount > 0
+                    ? `+${formatChips(Math.max(0, m.amount - callAmount))}`
+                    : formatChips(m.amount);
+                return (
+                  <span
+                    key={`${m.label}-label`}
+                    className={`lever-tick-label tabular ${snappedLabel === m.label ? 'snapped' : ''}`}
+                    style={{ bottom: `${m.labelBottomPx}px` }}
+                  >
+                    ← {m.label} {displayDelta}
+                  </span>
+                );
+              })}
             </div>
 
             <div className="lever-left-arm" />
