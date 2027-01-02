@@ -1,5 +1,4 @@
 import {
-  AnimatePresence,
   motion,
   useInView,
   useReducedMotion,
@@ -192,51 +191,81 @@ export function LiveStage() {
                 </div>
               </div>
 
-              {/* Dual real-app screens side by side — sized by viewport height so they never clip */}
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={activeScene.id}
-                  initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
-                  transition={{ duration: 0.24, ease: KOWALSKI_EASE }}
-                  className="grid grid-cols-2 items-start gap-6"
-                >
-                  {activeScene.variants.map((variant, vIdx) => (
-                    <figure
-                      key={variant.id}
-                      className="m-0 flex flex-col items-center"
-                    >
-                      <div className="w-[min(224px,25dvh)]">
-                        <DeviceFrame elevated={vIdx === 0}>
-                          <img
-                            src={variant.image}
-                            alt={variant.alt}
-                            width={540}
-                            height={1169}
-                            loading="eager"
-                            decoding="async"
-                            className="h-full w-full object-cover"
-                          />
-                        </DeviceFrame>
-                      </div>
-                      <figcaption className="mt-3 text-center">
-                        <span className="block text-xs font-semibold text-ink">
-                          {variant.label}
-                        </span>
-                        <span className="mt-0.5 block text-[11px] leading-snug text-ink-muted">
-                          {variant.caption}
-                        </span>
-                      </figcaption>
-                    </figure>
-                  ))}
-                </motion.div>
-              </AnimatePresence>
+              {/* Persistent dual DeviceFrames — only inner screen images & captions crossfade (zero white flash) */}
+              <div className="grid grid-cols-2 items-start gap-6">
+                {[0, 1].map((slotIdx) => (
+                  <figure
+                    key={slotIdx}
+                    className="m-0 flex flex-col items-center"
+                  >
+                    <div className="w-[min(224px,25dvh)]">
+                      <DeviceFrame elevated={slotIdx === 0}>
+                        <div className="relative h-full w-full">
+                          {STAGE_SCENES.map((scene, sceneIdx) => {
+                            const variant =
+                              scene.variants[slotIdx] ?? scene.variants[0];
+                            const isCurrent = sceneIdx === activeIndex;
+                            return (
+                              <motion.img
+                                key={`${scene.id}-${variant.id}`}
+                                src={variant.image}
+                                alt={isCurrent ? variant.alt : ''}
+                                aria-hidden={!isCurrent}
+                                width={540}
+                                height={1169}
+                                loading="eager"
+                                decoding="sync"
+                                initial={false}
+                                animate={{ opacity: isCurrent ? 1 : 0 }}
+                                transition={
+                                  reduceMotion
+                                    ? { duration: 0 }
+                                    : { duration: 0.28, ease: KOWALSKI_EASE }
+                                }
+                                className="absolute inset-0 h-full w-full object-cover"
+                                style={{
+                                  zIndex: isCurrent ? 2 : 1,
+                                  pointerEvents: isCurrent ? 'auto' : 'none',
+                                }}
+                              />
+                            );
+                          })}
+                        </div>
+                      </DeviceFrame>
+                    </div>
 
-              {/* Preload all scene captures so scroll transitions are instant */}
-              <div aria-hidden="true" className="hidden">
-                {STAGE_SCENES.flatMap((s) => s.variants).map((v) => (
-                  <img key={v.image} src={v.image} alt="" loading="eager" />
+                    <figcaption className="mt-3 grid w-full text-center">
+                      {STAGE_SCENES.map((scene, sceneIdx) => {
+                        const variant =
+                          scene.variants[slotIdx] ?? scene.variants[0];
+                        const isCurrent = sceneIdx === activeIndex;
+                        return (
+                          <motion.div
+                            key={`${scene.id}-${variant.id}-cap`}
+                            aria-hidden={!isCurrent}
+                            initial={false}
+                            animate={{ opacity: isCurrent ? 1 : 0 }}
+                            transition={
+                              reduceMotion
+                                ? { duration: 0 }
+                                : { duration: 0.22, ease: KOWALSKI_EASE }
+                            }
+                            className="col-start-1 row-start-1"
+                            style={{
+                              pointerEvents: isCurrent ? 'auto' : 'none',
+                            }}
+                          >
+                            <span className="block text-xs font-semibold text-ink">
+                              {variant.label}
+                            </span>
+                            <span className="mt-0.5 block text-[11px] leading-snug text-ink-muted">
+                              {variant.caption}
+                            </span>
+                          </motion.div>
+                        );
+                      })}
+                    </figcaption>
+                  </figure>
                 ))}
               </div>
             </div>
